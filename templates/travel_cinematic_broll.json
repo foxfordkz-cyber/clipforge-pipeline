@@ -1,0 +1,381 @@
+{
+  "schema_version": "1.0",
+  "project": {
+    "id": "travel-cinematic-broll",
+    "title": "48 hours in the old town",
+    "description": "Beat-synced B-roll at 100 BPM (cuts on the beat grid), ambience ducked under a short VO.",
+    "language": "en",
+    "tags": [
+      "travel",
+      "cinematic",
+      "b-roll"
+    ]
+  },
+  "canvas": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "background_color": "#000000",
+    "safe_zone": "composite"
+  },
+  "beat_grid": {
+    "bpm": 100,
+    "offset": 0
+  },
+  "audio_tracks": [
+    {
+      "id": "music",
+      "role": "music",
+      "src": "assets/travel/track_100bpm.wav",
+      "trim_in": 0.0,
+      "gain_db": -3,
+      "fade_out": 2.4,
+      "ducking": {
+        "under": [
+          "vo"
+        ],
+        "threshold_db": -30,
+        "ratio": 4,
+        "attack_ms": 30,
+        "release_ms": 500
+      }
+    },
+    {
+      "id": "city",
+      "role": "ambient",
+      "src": "assets/travel/city_ambience.wav",
+      "loop": true,
+      "gain_db": -12,
+      "fade_in": 1.0,
+      "fade_out": 2.0,
+      "ducking": {
+        "under": [
+          "vo"
+        ],
+        "threshold_db": -34,
+        "ratio": 6,
+        "attack_ms": 30,
+        "release_ms": 600
+      }
+    },
+    {
+      "id": "vo",
+      "role": "voiceover",
+      "src": "assets/travel/vo_intro.wav",
+      "start": 2.4,
+      "required": false
+    }
+  ],
+  "scenes": [
+    {
+      "id": "arrival",
+      "type": "video",
+      "src": "assets/travel/01_runway_wide.mp4",
+      "duration_beats": 4,
+      "trim_in": 1.0,
+      "speed": 1.0,
+      "fit": "cover",
+      "fx": {
+        "grade": {
+          "contrast": 1.06,
+          "saturation": 1.12,
+          "gamma": 1.02
+        }
+      }
+    },
+    {
+      "id": "old-town",
+      "type": "video",
+      "src": "assets/travel/02_old_town_walk.mp4",
+      "duration_beats": 4,
+      "trim_in": 0.0,
+      "speed": 1.0,
+      "fit": "cover",
+      "fx": {
+        "grade": {
+          "contrast": 1.06,
+          "saturation": 1.12,
+          "gamma": 1.02
+        }
+      }
+    },
+    {
+      "id": "market-1",
+      "type": "video",
+      "src": "assets/travel/03_market_close.mp4",
+      "duration_beats": 2,
+      "trim_in": 0.5,
+      "speed": 1.0,
+      "fit": "cover",
+      "fx": {
+        "grade": {
+          "contrast": 1.06,
+          "saturation": 1.12,
+          "gamma": 1.02
+        }
+      }
+    },
+    {
+      "id": "market-2",
+      "type": "video",
+      "src": "assets/travel/04_spices_macro.mp4",
+      "duration_beats": 2,
+      "trim_in": 0.0,
+      "speed": 1.0,
+      "fit": "cover",
+      "fx": {
+        "grade": {
+          "contrast": 1.06,
+          "saturation": 1.12,
+          "gamma": 1.02
+        }
+      }
+    },
+    {
+      "id": "tram",
+      "type": "video",
+      "src": "assets/travel/05_tram_pass.mp4",
+      "duration_beats": 4,
+      "trim_in": 0.0,
+      "speed": 1.25,
+      "fit": "cover",
+      "fx": {
+        "grade": {
+          "contrast": 1.06,
+          "saturation": 1.12,
+          "gamma": 1.02
+        }
+      }
+    },
+    {
+      "id": "rooftop",
+      "type": "video",
+      "src": "assets/travel/06_rooftop_pan.mp4",
+      "duration_beats": 9,
+      "trim_in": 0.0,
+      "speed": 1.0,
+      "fit": "cover",
+      "fx": {
+        "grade": {
+          "contrast": 1.06,
+          "saturation": 1.12,
+          "gamma": 1.02
+        }
+      }
+    },
+    {
+      "id": "sunset",
+      "type": "video",
+      "src": "assets/travel/07_sunset_timelapse.mp4",
+      "duration_beats": 8,
+      "trim_in": 0.0,
+      "speed": 1.0,
+      "fit": "cover",
+      "fx": {
+        "grade": {
+          "contrast": 1.06,
+          "saturation": 1.12,
+          "gamma": 1.02
+        }
+      }
+    },
+    {
+      "id": "street-food",
+      "type": "video",
+      "src": "assets/travel/08_street_food.mp4",
+      "duration_beats": 2,
+      "trim_in": 0.0,
+      "speed": 1.0,
+      "fit": "cover",
+      "fx": {
+        "grade": {
+          "contrast": 1.06,
+          "saturation": 1.12,
+          "gamma": 1.02
+        }
+      }
+    },
+    {
+      "id": "night-lights",
+      "type": "video",
+      "src": "assets/travel/09_night_lights.mp4",
+      "duration_beats": 2,
+      "trim_in": 0.0,
+      "speed": 1.0,
+      "fit": "cover",
+      "fx": {
+        "grade": {
+          "contrast": 1.06,
+          "saturation": 1.12,
+          "gamma": 1.02
+        }
+      }
+    },
+    {
+      "id": "mountain",
+      "type": "video",
+      "src": "assets/travel/10_mountain_drone.mp4",
+      "duration_beats": 4,
+      "trim_in": 2.0,
+      "speed": 1.0,
+      "fit": "cover",
+      "fx": {
+        "grade": {
+          "contrast": 1.06,
+          "saturation": 1.12,
+          "gamma": 1.02
+        }
+      }
+    },
+    {
+      "id": "lake",
+      "type": "video",
+      "src": "assets/travel/11_lake_still.mp4",
+      "duration_beats": 4,
+      "trim_in": 0.0,
+      "speed": 0.75,
+      "fit": "cover",
+      "fx": {
+        "grade": {
+          "contrast": 1.06,
+          "saturation": 1.12,
+          "gamma": 1.02
+        }
+      }
+    },
+    {
+      "id": "departure",
+      "type": "video",
+      "src": "assets/travel/12_window_seat.mp4",
+      "duration_beats": 8,
+      "trim_in": 0.0,
+      "speed": 1.0,
+      "fit": "cover",
+      "fx": {
+        "grade": {
+          "contrast": 1.06,
+          "saturation": 1.12,
+          "gamma": 1.02
+        }
+      }
+    }
+  ],
+  "transitions": [
+    {
+      "from_scene": "rooftop",
+      "to_scene": "sunset",
+      "type": "dissolve",
+      "duration": 0.6
+    }
+  ],
+  "subtitles": {
+    "enabled": true,
+    "mode": "static",
+    "source": "inline",
+    "style": {
+      "font_family": "Inter",
+      "font_size": 60,
+      "bold": false,
+      "letter_spacing": 2,
+      "primary_color": "#FFFFFF",
+      "highlight_color": "#FFFFFF",
+      "outline": 0,
+      "shadow": 3,
+      "shadow_color": "#000000B3",
+      "alignment": 2,
+      "max_chars_per_line": 26,
+      "max_lines": 2
+    },
+    "segments": [
+      {
+        "start": 2.5,
+        "end": 5.5,
+        "words": [
+          {
+            "text": "Two",
+            "start": 2.5,
+            "end": 2.832
+          },
+          {
+            "text": "days.",
+            "start": 2.872,
+            "end": 3.271
+          },
+          {
+            "text": "One",
+            "start": 3.311,
+            "end": 3.644
+          },
+          {
+            "text": "old",
+            "start": 3.684,
+            "end": 4.016
+          },
+          {
+            "text": "town.",
+            "start": 4.056,
+            "end": 4.455
+          },
+          {
+            "text": "No",
+            "start": 4.495,
+            "end": 4.761
+          },
+          {
+            "text": "plan.",
+            "start": 4.801,
+            "end": 5.2
+          }
+        ]
+      },
+      {
+        "start": 5.6,
+        "end": 7.9,
+        "words": [
+          {
+            "text": "This",
+            "start": 5.6,
+            "end": 5.918
+          },
+          {
+            "text": "is",
+            "start": 5.958,
+            "end": 6.169
+          },
+          {
+            "text": "what",
+            "start": 6.209,
+            "end": 6.527
+          },
+          {
+            "text": "it",
+            "start": 6.567,
+            "end": 6.779
+          },
+          {
+            "text": "looked",
+            "start": 6.819,
+            "end": 7.242
+          },
+          {
+            "text": "like.",
+            "start": 7.282,
+            "end": 7.6
+          }
+        ]
+      }
+    ]
+  },
+  "export_preset": {
+    "name": "travel_1080p30",
+    "crf": 17,
+    "preset": "slow",
+    "level": "4.1",
+    "loudness": {
+      "integrated_lufs": -14,
+      "true_peak_dbtp": -1.5,
+      "lra": 11,
+      "two_pass": true
+    }
+  }
+}

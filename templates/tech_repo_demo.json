@@ -1,0 +1,641 @@
+{
+  "schema_version": "1.0",
+  "project": {
+    "id": "tech-repo-demo",
+    "title": "clipforge in 22 seconds",
+    "description": "Fast developer product breakdown: punchy cuts, contrast grade, monospace code callouts.",
+    "language": "en",
+    "tags": [
+      "devtools",
+      "open-source",
+      "demo"
+    ]
+  },
+  "canvas": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 60,
+    "background_color": "#0B0F14",
+    "safe_zone": "composite"
+  },
+  "audio_tracks": [
+    {
+      "id": "vo",
+      "role": "voiceover",
+      "src": "assets/tech/voiceover.wav",
+      "start": 0.0,
+      "gain_db": 1.5
+    },
+    {
+      "id": "beat",
+      "role": "music",
+      "src": "assets/tech/synthwave_loop.wav",
+      "loop": true,
+      "gain_db": -4,
+      "fade_out": 1.5,
+      "ducking": {
+        "under": [
+          "vo"
+        ],
+        "threshold_db": -28,
+        "ratio": 10,
+        "attack_ms": 5,
+        "release_ms": 250,
+        "makeup_db": 0
+      }
+    },
+    {
+      "id": "whoosh",
+      "role": "sfx",
+      "src": "assets/tech/whoosh.wav",
+      "start": 1.85,
+      "gain_db": -6
+    }
+  ],
+  "scenes": [
+    {
+      "id": "hook",
+      "type": "color",
+      "color": "#0B0F14",
+      "duration": 2.0,
+      "callouts": [
+        {
+          "text": "Render Shorts from JSON",
+          "anchor": 5,
+          "x": 540,
+          "y": 840,
+          "font_size": 92
+        },
+        {
+          "text": "$ clipforge render timeline.json",
+          "start": 0.6,
+          "anchor": 8,
+          "x": 540,
+          "y": 1000,
+          "monospace": true
+        }
+      ]
+    },
+    {
+      "id": "repo-readme",
+      "type": "image",
+      "src": "assets/tech/01_readme.png",
+      "duration": 2.5,
+      "fit": "contain",
+      "motion": {
+        "zoom_start": 1.0,
+        "zoom_end": 1.06,
+        "easing": "ease_out",
+        "supersample": 4
+      },
+      "fx": {
+        "grade": {
+          "contrast": 1.15,
+          "saturation": 1.1
+        }
+      }
+    },
+    {
+      "id": "timeline-json",
+      "type": "image",
+      "src": "assets/tech/02_timeline_json.png",
+      "duration": 3.0,
+      "fit": "contain",
+      "fx": {
+        "grade": {
+          "contrast": 1.15,
+          "saturation": 1.1
+        }
+      },
+      "motion": {
+        "zoom_start": 1.0,
+        "zoom_end": 1.18,
+        "focus_start": {
+          "x": 0.5,
+          "y": 0.3
+        },
+        "focus_end": {
+          "x": 0.42,
+          "y": 0.38
+        },
+        "easing": "ease_out",
+        "supersample": 4
+      },
+      "callouts": [
+        {
+          "text": "{\"scenes\": [...], \"transitions\": [...]}",
+          "start": 0.3,
+          "anchor": 8,
+          "x": 540,
+          "y": 330,
+          "monospace": true
+        }
+      ]
+    },
+    {
+      "id": "terminal-run",
+      "type": "video",
+      "src": "assets/tech/03_terminal_run.mp4",
+      "duration": 3.5,
+      "trim_in": 0.5,
+      "speed": 1.5,
+      "fit": "contain",
+      "fx": {
+        "grade": {
+          "contrast": 1.15,
+          "saturation": 1.1
+        }
+      },
+      "callouts": [
+        {
+          "text": "async workers + live progress",
+          "start": 0.2,
+          "anchor": 8,
+          "x": 540,
+          "y": 330,
+          "monospace": true
+        }
+      ]
+    },
+    {
+      "id": "progress-ws",
+      "type": "image",
+      "src": "assets/tech/04_progress_ws.png",
+      "duration": 2.5,
+      "fit": "cover",
+      "fx": {
+        "grade": {
+          "contrast": 1.15,
+          "saturation": 1.1
+        }
+      },
+      "motion": {
+        "zoom_start": 1.08,
+        "zoom_end": 1.0,
+        "easing": "ease_out",
+        "supersample": 4
+      }
+    },
+    {
+      "id": "output-grid",
+      "type": "video",
+      "src": "assets/tech/05_output_grid.mp4",
+      "duration": 3.0,
+      "fit": "cover",
+      "fx": {
+        "grade": {
+          "contrast": 1.15,
+          "saturation": 1.1
+        }
+      }
+    },
+    {
+      "id": "benchmark",
+      "type": "image",
+      "src": "assets/tech/06_benchmark_chart.png",
+      "duration": 3.0,
+      "fit": "contain",
+      "fx": {
+        "grade": {
+          "contrast": 1.15,
+          "saturation": 1.1
+        }
+      },
+      "motion": {
+        "zoom_start": 1.0,
+        "zoom_end": 1.1,
+        "focus_end": {
+          "x": 0.6,
+          "y": 0.45
+        },
+        "easing": "ease_out"
+      },
+      "callouts": [
+        {
+          "text": "60s 1080x1920 render: see BENCHMARK_PLAN.md",
+          "start": 0.3,
+          "anchor": 8,
+          "x": 540,
+          "y": 330,
+          "monospace": true
+        }
+      ]
+    },
+    {
+      "id": "cta",
+      "type": "color",
+      "color": "#0B0F14",
+      "duration": 3.0,
+      "callouts": [
+        {
+          "text": "github.com/<you>/clipforge-pipeline",
+          "anchor": 5,
+          "x": 540,
+          "y": 900,
+          "monospace": true
+        },
+        {
+          "text": "Star it. Fork it. Ship Shorts.",
+          "start": 0.5,
+          "anchor": 5,
+          "x": 540,
+          "y": 1030,
+          "font_size": 64
+        }
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "from_scene": "hook",
+      "to_scene": "repo-readme",
+      "type": "slideup",
+      "duration": 0.2
+    },
+    {
+      "from_scene": "repo-readme",
+      "to_scene": "timeline-json",
+      "type": "cut",
+      "duration": 0
+    },
+    {
+      "from_scene": "timeline-json",
+      "to_scene": "terminal-run",
+      "type": "cut",
+      "duration": 0
+    },
+    {
+      "from_scene": "terminal-run",
+      "to_scene": "progress-ws",
+      "type": "wipeleft",
+      "duration": 0.15
+    },
+    {
+      "from_scene": "progress-ws",
+      "to_scene": "output-grid",
+      "type": "cut",
+      "duration": 0
+    },
+    {
+      "from_scene": "output-grid",
+      "to_scene": "benchmark",
+      "type": "cut",
+      "duration": 0
+    },
+    {
+      "from_scene": "benchmark",
+      "to_scene": "cta",
+      "type": "fadeblack",
+      "duration": 0.25
+    }
+  ],
+  "subtitles": {
+    "enabled": true,
+    "mode": "word_pop",
+    "source": "inline",
+    "style": {
+      "font_family": "Inter",
+      "font_size": 78,
+      "bold": true,
+      "uppercase": true,
+      "primary_color": "#FFFFFF",
+      "highlight_color": "#00E5FF",
+      "outline_color": "#000000",
+      "outline": 7,
+      "alignment": 2,
+      "max_chars_per_line": 16,
+      "max_lines": 2,
+      "pop_scale": 115
+    },
+    "callout_style": {
+      "font_family": "DejaVu Sans Mono",
+      "font_size": 40,
+      "bold": true,
+      "box": true,
+      "primary_color": "#E6EDF3",
+      "highlight_color": "#00E5FF",
+      "outline_color": "#161B22F0",
+      "outline": 14,
+      "alignment": 8
+    },
+    "segments": [
+      {
+        "start": 0.15,
+        "end": 1.85,
+        "words": [
+          {
+            "text": "Stop",
+            "start": 0.15,
+            "end": 0.477
+          },
+          {
+            "text": "hand-editing",
+            "start": 0.517,
+            "end": 1.224
+          },
+          {
+            "text": "Shorts.",
+            "start": 1.264,
+            "end": 1.7
+          }
+        ]
+      },
+      {
+        "start": 2.1,
+        "end": 6.15,
+        "words": [
+          {
+            "text": "clipforge",
+            "start": 2.1,
+            "end": 2.619
+          },
+          {
+            "text": "turns",
+            "start": 2.659,
+            "end": 2.99
+          },
+          {
+            "text": "one",
+            "start": 3.03,
+            "end": 3.266
+          },
+          {
+            "text": "JSON",
+            "start": 3.306,
+            "end": 3.589
+          },
+          {
+            "text": "timeline",
+            "start": 3.629,
+            "end": 4.101
+          },
+          {
+            "text": "into",
+            "start": 4.141,
+            "end": 4.424
+          },
+          {
+            "text": "a",
+            "start": 4.464,
+            "end": 4.606
+          },
+          {
+            "text": "finished",
+            "start": 4.646,
+            "end": 5.118
+          },
+          {
+            "text": "vertical",
+            "start": 5.158,
+            "end": 5.63
+          },
+          {
+            "text": "video.",
+            "start": 5.67,
+            "end": 6.0
+          }
+        ]
+      },
+      {
+        "start": 6.3,
+        "end": 11.05,
+        "words": [
+          {
+            "text": "Scenes,",
+            "start": 6.3,
+            "end": 6.678
+          },
+          {
+            "text": "Ken",
+            "start": 6.718,
+            "end": 6.953
+          },
+          {
+            "text": "Burns,",
+            "start": 6.993,
+            "end": 7.324
+          },
+          {
+            "text": "transitions,",
+            "start": 7.364,
+            "end": 7.977
+          },
+          {
+            "text": "ducking",
+            "start": 8.017,
+            "end": 8.442
+          },
+          {
+            "text": "and",
+            "start": 8.482,
+            "end": 8.718
+          },
+          {
+            "text": "karaoke",
+            "start": 8.758,
+            "end": 9.183
+          },
+          {
+            "text": "captions",
+            "start": 9.223,
+            "end": 9.695
+          },
+          {
+            "text": "are",
+            "start": 9.735,
+            "end": 9.971
+          },
+          {
+            "text": "all",
+            "start": 10.011,
+            "end": 10.247
+          },
+          {
+            "text": "declarative.",
+            "start": 10.287,
+            "end": 10.9
+          }
+        ]
+      },
+      {
+        "start": 11.2,
+        "end": 14.7,
+        "words": [
+          {
+            "text": "Workers",
+            "start": 11.2,
+            "end": 11.58
+          },
+          {
+            "text": "run",
+            "start": 11.62,
+            "end": 11.832
+          },
+          {
+            "text": "on",
+            "start": 11.872,
+            "end": 12.041
+          },
+          {
+            "text": "Redis",
+            "start": 12.081,
+            "end": 12.376
+          },
+          {
+            "text": "in",
+            "start": 12.416,
+            "end": 12.585
+          },
+          {
+            "text": "production",
+            "start": 12.625,
+            "end": 13.132
+          },
+          {
+            "text": "or",
+            "start": 13.172,
+            "end": 13.341
+          },
+          {
+            "text": "SQLite",
+            "start": 13.381,
+            "end": 13.719
+          },
+          {
+            "text": "on",
+            "start": 13.759,
+            "end": 13.928
+          },
+          {
+            "text": "your",
+            "start": 13.968,
+            "end": 14.222
+          },
+          {
+            "text": "laptop,",
+            "start": 14.262,
+            "end": 14.6
+          }
+        ]
+      },
+      {
+        "start": 14.7,
+        "end": 16.75,
+        "words": [
+          {
+            "text": "and",
+            "start": 14.7,
+            "end": 14.912
+          },
+          {
+            "text": "stream",
+            "start": 14.952,
+            "end": 15.292
+          },
+          {
+            "text": "progress",
+            "start": 15.332,
+            "end": 15.756
+          },
+          {
+            "text": "over",
+            "start": 15.796,
+            "end": 16.051
+          },
+          {
+            "text": "WebSockets.",
+            "start": 16.091,
+            "end": 16.6
+          }
+        ]
+      },
+      {
+        "start": 17.2,
+        "end": 19.55,
+        "words": [
+          {
+            "text": "Every",
+            "start": 17.2,
+            "end": 17.518
+          },
+          {
+            "text": "render",
+            "start": 17.558,
+            "end": 17.922
+          },
+          {
+            "text": "is",
+            "start": 17.962,
+            "end": 18.144
+          },
+          {
+            "text": "benchmarked",
+            "start": 18.184,
+            "end": 18.775
+          },
+          {
+            "text": "in",
+            "start": 18.815,
+            "end": 18.996
+          },
+          {
+            "text": "Docker.",
+            "start": 19.036,
+            "end": 19.4
+          }
+        ]
+      },
+      {
+        "start": 19.9,
+        "end": 21.65,
+        "words": [
+          {
+            "text": "Link",
+            "start": 19.9,
+            "end": 20.127
+          },
+          {
+            "text": "in",
+            "start": 20.167,
+            "end": 20.318
+          },
+          {
+            "text": "bio.",
+            "start": 20.358,
+            "end": 20.548
+          },
+          {
+            "text": "Go",
+            "start": 20.588,
+            "end": 20.739
+          },
+          {
+            "text": "build",
+            "start": 20.779,
+            "end": 21.044
+          },
+          {
+            "text": "something.",
+            "start": 21.084,
+            "end": 21.5
+          }
+        ]
+      }
+    ]
+  },
+  "export_preset": {
+    "name": "devdemo_1080p60",
+    "video_codec": "libx264",
+    "crf": 19,
+    "preset": "medium",
+    "level": "4.2",
+    "max_bitrate_kbps": 16000,
+    "gop_seconds": 1,
+    "loudness": {
+      "integrated_lufs": -14,
+      "true_peak_dbtp": -1.5,
+      "lra": 11,
+      "two_pass": true
+    }
+  }
+}

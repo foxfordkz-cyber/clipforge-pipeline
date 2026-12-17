@@ -1,0 +1,762 @@
+{
+  "schema_version": "1.0",
+  "project": {
+    "id": "dark-folklore-story",
+    "title": "The Well That Calls Back",
+    "description": "Moody 2D folk-horror narration: slow Ken Burns, vignette, grain, long crossfades, tense pacing.",
+    "language": "en",
+    "tags": [
+      "folklore",
+      "horror",
+      "storytelling"
+    ]
+  },
+  "canvas": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "background_color": "#050505",
+    "safe_zone": "composite"
+  },
+  "audio_tracks": [
+    {
+      "id": "narration",
+      "role": "voiceover",
+      "src": "assets/folklore/narration.wav",
+      "start": 0.4,
+      "gain_db": 0
+    },
+    {
+      "id": "drone",
+      "role": "music",
+      "src": "assets/folklore/low_drone.wav",
+      "loop": true,
+      "gain_db": -6,
+      "fade_in": 2.0,
+      "fade_out": 3.0,
+      "ducking": {
+        "under": [
+          "narration"
+        ],
+        "threshold_db": -32,
+        "ratio": 6,
+        "attack_ms": 40,
+        "release_ms": 700
+      }
+    },
+    {
+      "id": "wind",
+      "role": "ambient",
+      "src": "assets/folklore/wind_ambience.wav",
+      "loop": true,
+      "gain_db": -14,
+      "fade_in": 1.5,
+      "fade_out": 3.0,
+      "ducking": {
+        "under": [
+          "narration"
+        ],
+        "threshold_db": -34,
+        "ratio": 3,
+        "attack_ms": 60,
+        "release_ms": 900
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "village-dusk",
+      "type": "image",
+      "src": "assets/folklore/01_village_dusk.png",
+      "duration": 7.0,
+      "fit": "cover",
+      "motion": {
+        "zoom_start": 1.0,
+        "zoom_end": 1.08,
+        "focus_start": {
+          "x": 0.5,
+          "y": 0.55
+        },
+        "focus_end": {
+          "x": 0.5,
+          "y": 0.45
+        },
+        "easing": "ease_in_out",
+        "supersample": 4
+      },
+      "fx": {
+        "grade": {
+          "brightness": -0.04,
+          "contrast": 1.08,
+          "saturation": 0.72,
+          "gamma": 0.95
+        },
+        "vignette": {
+          "angle": 0.785398
+        },
+        "grain": 7
+      }
+    },
+    {
+      "id": "old-well",
+      "type": "image",
+      "src": "assets/folklore/02_old_well.png",
+      "duration": 7.5,
+      "fit": "cover",
+      "motion": {
+        "zoom_start": 1.1,
+        "zoom_end": 1.0,
+        "focus_start": {
+          "x": 0.45,
+          "y": 0.6
+        },
+        "focus_end": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "easing": "ease_in_out",
+        "supersample": 4
+      },
+      "fx": {
+        "grade": {
+          "brightness": -0.04,
+          "contrast": 1.08,
+          "saturation": 0.72,
+          "gamma": 0.95
+        },
+        "vignette": {
+          "angle": 0.785398
+        },
+        "grain": 7
+      }
+    },
+    {
+      "id": "grandmother",
+      "type": "image",
+      "src": "assets/folklore/03_grandmother.png",
+      "duration": 7.0,
+      "fit": "cover",
+      "motion": {
+        "zoom_start": 1.0,
+        "zoom_end": 1.1,
+        "focus_start": {
+          "x": 0.5,
+          "y": 0.35
+        },
+        "focus_end": {
+          "x": 0.5,
+          "y": 0.3
+        },
+        "easing": "ease_in_out",
+        "supersample": 4
+      },
+      "fx": {
+        "grade": {
+          "brightness": -0.04,
+          "contrast": 1.08,
+          "saturation": 0.72,
+          "gamma": 0.95
+        },
+        "vignette": {
+          "angle": 0.785398
+        },
+        "grain": 7
+      }
+    },
+    {
+      "id": "forest-path",
+      "type": "image",
+      "src": "assets/folklore/04_forest_path.png",
+      "duration": 8.0,
+      "fit": "cover",
+      "motion": {
+        "zoom_start": 1.06,
+        "zoom_end": 1.06,
+        "focus_start": {
+          "x": 0.35,
+          "y": 0.5
+        },
+        "focus_end": {
+          "x": 0.65,
+          "y": 0.5
+        },
+        "easing": "ease_in_out",
+        "supersample": 4
+      },
+      "fx": {
+        "grade": {
+          "brightness": -0.04,
+          "contrast": 1.08,
+          "saturation": 0.72,
+          "gamma": 0.95
+        },
+        "vignette": {
+          "angle": 0.785398
+        },
+        "grain": 7
+      }
+    },
+    {
+      "id": "lantern",
+      "type": "image",
+      "src": "assets/folklore/05_lantern.png",
+      "duration": 7.5,
+      "fit": "cover",
+      "motion": {
+        "zoom_start": 1.0,
+        "zoom_end": 1.14,
+        "focus_start": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "focus_end": {
+          "x": 0.52,
+          "y": 0.42
+        },
+        "easing": "ease_in_out",
+        "supersample": 4
+      },
+      "fx": {
+        "grade": {
+          "brightness": -0.04,
+          "contrast": 1.08,
+          "saturation": 0.72,
+          "gamma": 0.95
+        },
+        "vignette": {
+          "angle": 0.785398
+        },
+        "grain": 7
+      }
+    },
+    {
+      "id": "empty-house",
+      "type": "image",
+      "src": "assets/folklore/06_empty_house.png",
+      "duration": 8.0,
+      "fit": "cover",
+      "motion": {
+        "zoom_start": 1.12,
+        "zoom_end": 1.0,
+        "focus_start": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "focus_end": {
+          "x": 0.5,
+          "y": 0.5
+        },
+        "easing": "ease_in_out",
+        "supersample": 4
+      },
+      "fx": {
+        "grade": {
+          "brightness": -0.04,
+          "contrast": 1.08,
+          "saturation": 0.72,
+          "gamma": 0.95
+        },
+        "vignette": {
+          "angle": 0.785398
+        },
+        "grain": 7
+      }
+    }
+  ],
+  "transitions": [
+    {
+      "from_scene": "village-dusk",
+      "to_scene": "old-well",
+      "type": "fade",
+      "duration": 1.0
+    },
+    {
+      "from_scene": "old-well",
+      "to_scene": "grandmother",
+      "type": "fadeblack",
+      "duration": 1.0
+    },
+    {
+      "from_scene": "grandmother",
+      "to_scene": "forest-path",
+      "type": "fade",
+      "duration": 1.0
+    },
+    {
+      "from_scene": "forest-path",
+      "to_scene": "lantern",
+      "type": "dissolve",
+      "duration": 1.0
+    },
+    {
+      "from_scene": "lantern",
+      "to_scene": "empty-house",
+      "type": "fadeblack",
+      "duration": 1.0
+    }
+  ],
+  "subtitles": {
+    "enabled": true,
+    "mode": "karaoke_sweep",
+    "source": "inline",
+    "style": {
+      "font_family": "DejaVu Serif",
+      "font_size": 64,
+      "bold": false,
+      "primary_color": "#9A948A",
+      "highlight_color": "#F2E6C9",
+      "outline_color": "#000000",
+      "outline": 4,
+      "shadow": 2,
+      "shadow_color": "#00000099",
+      "alignment": 2,
+      "max_chars_per_line": 22,
+      "max_lines": 2
+    },
+    "segments": [
+      {
+        "start": 0.6,
+        "end": 3.85,
+        "words": [
+          {
+            "text": "In",
+            "start": 0.6,
+            "end": 0.805
+          },
+          {
+            "text": "our",
+            "start": 0.845,
+            "end": 1.102
+          },
+          {
+            "text": "village,",
+            "start": 1.142,
+            "end": 1.604
+          },
+          {
+            "text": "nobody",
+            "start": 1.644,
+            "end": 2.054
+          },
+          {
+            "text": "draws",
+            "start": 2.094,
+            "end": 2.454
+          },
+          {
+            "text": "water",
+            "start": 2.494,
+            "end": 2.853
+          },
+          {
+            "text": "after",
+            "start": 2.893,
+            "end": 3.252
+          },
+          {
+            "text": "dark.",
+            "start": 3.292,
+            "end": 3.6
+          }
+        ]
+      },
+      {
+        "start": 6.4,
+        "end": 9.8,
+        "words": [
+          {
+            "text": "The",
+            "start": 6.4,
+            "end": 6.653
+          },
+          {
+            "text": "old",
+            "start": 6.693,
+            "end": 6.945
+          },
+          {
+            "text": "well",
+            "start": 6.985,
+            "end": 7.288
+          },
+          {
+            "text": "was",
+            "start": 7.328,
+            "end": 7.581
+          },
+          {
+            "text": "dug",
+            "start": 7.621,
+            "end": 7.874
+          },
+          {
+            "text": "before",
+            "start": 7.914,
+            "end": 8.318
+          },
+          {
+            "text": "anyone",
+            "start": 8.358,
+            "end": 8.762
+          },
+          {
+            "text": "can",
+            "start": 8.802,
+            "end": 9.055
+          },
+          {
+            "text": "remember,",
+            "start": 9.095,
+            "end": 9.6
+          }
+        ]
+      },
+      {
+        "start": 9.8,
+        "end": 12.65,
+        "words": [
+          {
+            "text": "and",
+            "start": 9.8,
+            "end": 10.093
+          },
+          {
+            "text": "my",
+            "start": 10.133,
+            "end": 10.367
+          },
+          {
+            "text": "grandmother",
+            "start": 10.407,
+            "end": 11.168
+          },
+          {
+            "text": "said",
+            "start": 11.208,
+            "end": 11.559
+          },
+          {
+            "text": "it",
+            "start": 11.599,
+            "end": 11.833
+          },
+          {
+            "text": "listens.",
+            "start": 11.873,
+            "end": 12.4
+          }
+        ]
+      },
+      {
+        "start": 14.2,
+        "end": 17.8,
+        "words": [
+          {
+            "text": "If",
+            "start": 14.2,
+            "end": 14.429
+          },
+          {
+            "text": "you",
+            "start": 14.469,
+            "end": 14.756
+          },
+          {
+            "text": "call",
+            "start": 14.796,
+            "end": 15.14
+          },
+          {
+            "text": "into",
+            "start": 15.18,
+            "end": 15.525
+          },
+          {
+            "text": "it",
+            "start": 15.565,
+            "end": 15.794
+          },
+          {
+            "text": "at",
+            "start": 15.834,
+            "end": 16.063
+          },
+          {
+            "text": "night,",
+            "start": 16.103,
+            "end": 16.505
+          },
+          {
+            "text": "it",
+            "start": 16.545,
+            "end": 16.774
+          },
+          {
+            "text": "calls",
+            "start": 16.814,
+            "end": 17.216
+          },
+          {
+            "text": "back",
+            "start": 17.256,
+            "end": 17.6
+          }
+        ]
+      },
+      {
+        "start": 17.8,
+        "end": 20.65,
+        "words": [
+          {
+            "text": "in",
+            "start": 17.8,
+            "end": 18.002
+          },
+          {
+            "text": "the",
+            "start": 18.042,
+            "end": 18.294
+          },
+          {
+            "text": "voice",
+            "start": 18.334,
+            "end": 18.687
+          },
+          {
+            "text": "of",
+            "start": 18.727,
+            "end": 18.929
+          },
+          {
+            "text": "someone",
+            "start": 18.969,
+            "end": 19.423
+          },
+          {
+            "text": "you",
+            "start": 19.463,
+            "end": 19.715
+          },
+          {
+            "text": "have",
+            "start": 19.755,
+            "end": 20.057
+          },
+          {
+            "text": "lost.",
+            "start": 20.097,
+            "end": 20.4
+          }
+        ]
+      },
+      {
+        "start": 21.8,
+        "end": 26.25,
+        "words": [
+          {
+            "text": "One",
+            "start": 21.8,
+            "end": 22.079
+          },
+          {
+            "text": "winter,",
+            "start": 22.119,
+            "end": 22.566
+          },
+          {
+            "text": "my",
+            "start": 22.606,
+            "end": 22.83
+          },
+          {
+            "text": "cousin",
+            "start": 22.87,
+            "end": 23.317
+          },
+          {
+            "text": "took",
+            "start": 23.357,
+            "end": 23.692
+          },
+          {
+            "text": "a",
+            "start": 23.732,
+            "end": 23.9
+          },
+          {
+            "text": "lantern",
+            "start": 23.94,
+            "end": 24.443
+          },
+          {
+            "text": "down",
+            "start": 24.483,
+            "end": 24.818
+          },
+          {
+            "text": "the",
+            "start": 24.858,
+            "end": 25.138
+          },
+          {
+            "text": "forest",
+            "start": 25.178,
+            "end": 25.625
+          },
+          {
+            "text": "path.",
+            "start": 25.665,
+            "end": 26.0
+          }
+        ]
+      },
+      {
+        "start": 28.4,
+        "end": 33.45,
+        "words": [
+          {
+            "text": "We",
+            "start": 28.4,
+            "end": 28.601
+          },
+          {
+            "text": "heard",
+            "start": 28.641,
+            "end": 28.994
+          },
+          {
+            "text": "her",
+            "start": 29.034,
+            "end": 29.286
+          },
+          {
+            "text": "laughing",
+            "start": 29.326,
+            "end": 29.829
+          },
+          {
+            "text": "at",
+            "start": 29.869,
+            "end": 30.071
+          },
+          {
+            "text": "the",
+            "start": 30.111,
+            "end": 30.362
+          },
+          {
+            "text": "well.",
+            "start": 30.402,
+            "end": 30.704
+          },
+          {
+            "text": "Then",
+            "start": 30.744,
+            "end": 31.047
+          },
+          {
+            "text": "we",
+            "start": 31.087,
+            "end": 31.288
+          },
+          {
+            "text": "heard",
+            "start": 31.328,
+            "end": 31.68
+          },
+          {
+            "text": "her",
+            "start": 31.72,
+            "end": 31.972
+          },
+          {
+            "text": "laughing",
+            "start": 32.012,
+            "end": 32.516
+          },
+          {
+            "text": "behind",
+            "start": 32.556,
+            "end": 32.959
+          },
+          {
+            "text": "us.",
+            "start": 32.999,
+            "end": 33.2
+          }
+        ]
+      },
+      {
+        "start": 34.4,
+        "end": 38.45,
+        "words": [
+          {
+            "text": "Her",
+            "start": 34.4,
+            "end": 34.687
+          },
+          {
+            "text": "house",
+            "start": 34.727,
+            "end": 35.128
+          },
+          {
+            "text": "is",
+            "start": 35.168,
+            "end": 35.397
+          },
+          {
+            "text": "still",
+            "start": 35.437,
+            "end": 35.839
+          },
+          {
+            "text": "empty.",
+            "start": 35.879,
+            "end": 36.28
+          },
+          {
+            "text": "The",
+            "start": 36.32,
+            "end": 36.607
+          },
+          {
+            "text": "lantern",
+            "start": 36.647,
+            "end": 37.163
+          },
+          {
+            "text": "is",
+            "start": 37.203,
+            "end": 37.432
+          },
+          {
+            "text": "still",
+            "start": 37.472,
+            "end": 37.873
+          },
+          {
+            "text": "lit.",
+            "start": 37.913,
+            "end": 38.2
+          }
+        ]
+      }
+    ]
+  },
+  "export_preset": {
+    "name": "story_1080p30",
+    "video_codec": "libx264",
+    "crf": 18,
+    "preset": "medium",
+    "max_bitrate_kbps": 16000,
+    "level": "4.1",
+    "gop_seconds": 2,
+    "loudness": {
+      "integrated_lufs": -14,
+      "true_peak_dbtp": -1.5,
+      "lra": 11,
+      "two_pass": true
+    }
+  }
+}

@@ -1,0 +1,399 @@
+{
+  "schema_version": "1.0",
+  "project": {
+    "id": "stress-test-edge-cases",
+    "title": "Stress test: edge cases",
+    "description": "Mixed aspect ratios, 1-second micro-clips, a missing optional voiceover, a clip shorter than its scene, 2x speed, ultra-tall pan, Cyrillic/Kazakh + English captions, ASS-special characters.",
+    "language": "ru",
+    "tags": [
+      "test",
+      "edge-cases"
+    ]
+  },
+  "canvas": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 60,
+    "background_color": "#000000",
+    "safe_zone": "tiktok"
+  },
+  "audio_tracks": [
+    {
+      "id": "vo",
+      "role": "voiceover",
+      "src": "assets/stress/voiceover_DOES_NOT_EXIST.wav",
+      "required": false
+    },
+    {
+      "id": "music",
+      "role": "music",
+      "src": "assets/stress/music_short_4s.wav",
+      "loop": true,
+      "gain_db": -2,
+      "fade_out": 1.0,
+      "ducking": {
+        "under": [
+          "vo"
+        ],
+        "threshold_db": -30,
+        "ratio": 8,
+        "attack_ms": 20,
+        "release_ms": 300
+      }
+    }
+  ],
+  "scenes": [
+    {
+      "id": "micro-1",
+      "type": "video",
+      "src": "assets/stress/micro_portrait_a.mp4",
+      "duration": 1.0
+    },
+    {
+      "id": "micro-2",
+      "type": "video",
+      "src": "assets/stress/micro_landscape_b.mp4",
+      "duration": 1.0,
+      "fit": "blur_pad"
+    },
+    {
+      "id": "micro-3",
+      "type": "video",
+      "src": "assets/stress/micro_square_c.mp4",
+      "duration": 1.0,
+      "fit": "contain"
+    },
+    {
+      "id": "landscape-4x3",
+      "type": "image",
+      "src": "assets/stress/landscape_4x3.jpg",
+      "duration": 2.0,
+      "fit": "blur_pad",
+      "motion": {
+        "zoom_start": 1.0,
+        "zoom_end": 1.2,
+        "supersample": 4
+      }
+    },
+    {
+      "id": "square-1x1",
+      "type": "image",
+      "src": "assets/stress/square_1x1.png",
+      "duration": 1.5,
+      "fit": "contain",
+      "motion": null
+    },
+    {
+      "id": "tiny-portrait",
+      "type": "image",
+      "src": "assets/stress/tiny_portrait_360x640.png",
+      "duration": 1.0,
+      "fit": "cover",
+      "motion": {
+        "zoom_start": 1.0,
+        "zoom_end": 1.05,
+        "supersample": 8
+      }
+    },
+    {
+      "id": "short-clip-freeze",
+      "type": "video",
+      "src": "assets/stress/clip_0p6s_wide.mp4",
+      "duration": 1.5,
+      "fit": "cover",
+      "loop_if_short": false
+    },
+    {
+      "id": "fast-2x",
+      "type": "video",
+      "src": "assets/stress/wide_16x9_long.mp4",
+      "duration": 1.0,
+      "speed": 2.0,
+      "trim_in": 3.0,
+      "fit": "blur_pad"
+    },
+    {
+      "id": "black-gap",
+      "type": "color",
+      "color": "#000000",
+      "duration": 0.5
+    },
+    {
+      "id": "ultra-tall",
+      "type": "image",
+      "src": "assets/stress/ultra_tall_1x3.png",
+      "duration": 2.0,
+      "fit": "cover",
+      "motion": {
+        "zoom_start": 1.0,
+        "zoom_end": 1.0,
+        "focus_start": {
+          "x": 0.5,
+          "y": 0.0
+        },
+        "focus_end": {
+          "x": 0.5,
+          "y": 1.0
+        },
+        "easing": "linear",
+        "supersample": 2
+      }
+    }
+  ],
+  "transitions": [
+    {
+      "from_scene": "micro-1",
+      "to_scene": "micro-2",
+      "type": "fade",
+      "duration": 0.25
+    },
+    {
+      "from_scene": "micro-2",
+      "to_scene": "micro-3",
+      "type": "slideleft",
+      "duration": 0.25
+    },
+    {
+      "from_scene": "micro-3",
+      "to_scene": "landscape-4x3",
+      "type": "cut",
+      "duration": 0
+    },
+    {
+      "from_scene": "landscape-4x3",
+      "to_scene": "square-1x1",
+      "type": "circleopen",
+      "duration": 0.5
+    },
+    {
+      "from_scene": "square-1x1",
+      "to_scene": "tiny-portrait",
+      "type": "pixelize",
+      "duration": 0.3
+    },
+    {
+      "from_scene": "short-clip-freeze",
+      "to_scene": "fast-2x",
+      "type": "hblur",
+      "duration": 0.2
+    },
+    {
+      "from_scene": "black-gap",
+      "to_scene": "ultra-tall",
+      "type": "fadewhite",
+      "duration": 0.3
+    }
+  ],
+  "subtitles": {
+    "enabled": true,
+    "mode": "karaoke_fill",
+    "source": "inline",
+    "style": {
+      "font_family": "Inter",
+      "font_size": 70,
+      "bold": true,
+      "uppercase": true,
+      "primary_color": "#FFFFFF",
+      "highlight_color": "#FF3B6B",
+      "outline": 6,
+      "alignment": 2,
+      "max_chars_per_line": 18,
+      "max_lines": 2
+    },
+    "segments": [
+      {
+        "start": 0.1,
+        "end": 2.6,
+        "words": [
+          {
+            "text": "Привет!",
+            "start": 0.1,
+            "end": 0.405
+          },
+          {
+            "text": "This",
+            "start": 0.445,
+            "end": 0.674
+          },
+          {
+            "text": "caption",
+            "start": 0.714,
+            "end": 1.057
+          },
+          {
+            "text": "mixes",
+            "start": 1.097,
+            "end": 1.364
+          },
+          {
+            "text": "Cyrillic",
+            "start": 1.404,
+            "end": 1.786
+          },
+          {
+            "text": "and",
+            "start": 1.826,
+            "end": 2.017
+          },
+          {
+            "text": "English.",
+            "start": 2.057,
+            "end": 2.4
+          }
+        ]
+      },
+      {
+        "start": 2.6,
+        "end": 4.8,
+        "words": [
+          {
+            "text": "Сәлем,",
+            "start": 2.6,
+            "end": 2.849
+          },
+          {
+            "text": "Қазақстан!",
+            "start": 2.889,
+            "end": 3.28
+          },
+          {
+            "text": "Ғ",
+            "start": 3.32,
+            "end": 3.427
+          },
+          {
+            "text": "Қ",
+            "start": 3.467,
+            "end": 3.573
+          },
+          {
+            "text": "Ң",
+            "start": 3.613,
+            "end": 3.72
+          },
+          {
+            "text": "Ө",
+            "start": 3.76,
+            "end": 3.867
+          },
+          {
+            "text": "Ұ",
+            "start": 3.907,
+            "end": 4.013
+          },
+          {
+            "text": "Ү",
+            "start": 4.053,
+            "end": 4.16
+          },
+          {
+            "text": "Һ",
+            "start": 4.2,
+            "end": 4.307
+          },
+          {
+            "text": "І",
+            "start": 4.347,
+            "end": 4.453
+          },
+          {
+            "text": "ә",
+            "start": 4.493,
+            "end": 4.6
+          }
+        ]
+      },
+      {
+        "start": 4.8,
+        "end": 7.2,
+        "words": [
+          {
+            "text": "Edge",
+            "start": 4.8,
+            "end": 5.079
+          },
+          {
+            "text": "cases:",
+            "start": 5.119,
+            "end": 5.445
+          },
+          {
+            "text": "{json}",
+            "start": 5.485,
+            "end": 5.764
+          },
+          {
+            "text": "C:\\new\\path",
+            "start": 5.804,
+            "end": 6.269
+          },
+          {
+            "text": "100%",
+            "start": 6.309,
+            "end": 6.541
+          },
+          {
+            "text": "«кавычки»",
+            "start": 6.581,
+            "end": 7.0
+          }
+        ]
+      },
+      {
+        "start": 7.2,
+        "end": 8.8,
+        "words": [
+          {
+            "text": "Supercalifragilisticexpialidocious-неразрывный-токен",
+            "start": 7.2,
+            "end": 8.6
+          }
+        ]
+      },
+      {
+        "start": 8.8,
+        "end": 10.6,
+        "words": [
+          {
+            "text": "Ещё",
+            "start": 8.8,
+            "end": 9.04
+          },
+          {
+            "text": "строка,",
+            "start": 9.08,
+            "end": 9.464
+          },
+          {
+            "text": "ёжик,",
+            "start": 9.504,
+            "end": 9.792
+          },
+          {
+            "text": "ЪЬ,",
+            "start": 9.832,
+            "end": 10.024
+          },
+          {
+            "text": "конец.",
+            "start": 10.064,
+            "end": 10.4
+          }
+        ]
+      }
+    ]
+  },
+  "export_preset": {
+    "name": "stress_1080p60",
+    "crf": 20,
+    "preset": "veryfast",
+    "level": "4.2",
+    "gop_seconds": 1,
+    "loudness": {
+      "integrated_lufs": -14,
+      "true_peak_dbtp": -1.5,
+      "lra": 11,
+      "two_pass": true
+    }
+  }
+}
