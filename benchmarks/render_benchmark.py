@@ -63,6 +63,12 @@ def stretched(demo: dict, seconds: int, cycles: int) -> dict:
     return doc
 
 
+def one_scene(demo: dict, scene_id: str, **changes) -> dict:
+    """10 seconds of one of the demo's scenes, without captions, to see what this kind of scene costs."""
+    scene = next(s for s in demo["scenes"] if s["id"] == scene_id)
+    return demo | {"scenes": [scene | {"duration": 10, "callouts": []} | changes], "transitions": [], "subtitles": None}
+
+
 def preset(doc: dict, **changes) -> dict:
     return doc | {"export_preset": doc["export_preset"] | changes}
 
@@ -76,6 +82,10 @@ def timelines() -> dict[str, dict]:
         "30 s": half_minute,
         "60 s": stretched(demo, 60, 4),
         "30 s, veryfast": preset(half_minute, preset="veryfast"),
+        "picture": one_scene(demo, "title"),
+        "picture, supersample 2": one_scene(demo, "title", motion=demo["scenes"][0]["motion"] | {"supersample": 2}),
+        "clip": one_scene(demo, "clip"),
+        "colour": one_scene(demo, "end"),
     }
 
 
@@ -152,21 +162,22 @@ def markdown(results: dict) -> str:
     env, cases = results["environment"], results["cases"]
     lines = [
         f"{env['date']}, commit `{env['commit'][:7]}`, {env['runner']}, {env['cpus']} × {env['cpu']}, "
-        f"{env['memory_gib']} GiB RAM, FFmpeg {env['ffmpeg']}" + (f", [run]({env['run']})" if env["run"] else ""),
+        f"{env['memory_gib']} GiB RAM, FFmpeg {env['ffmpeg']}" + (f", [run]({env['run']})" if env["run"] else "") + ". "
+        f"Median of {len(next(iter(cases.values()))['runs'])} runs, with the lowest and the highest in brackets.",
         "",
-        "| Case | Runs | Render time, s | Speed | Loudness pass, s | CPU cores used | Peak memory, MiB | File, MB |",
-        "|---|---|---|---|---|---|---|---|",
+        "| Case | Video, s | Scenes | Render time, s | Speed | Loudness pass, s | CPU cores used | Peak memory, MiB | File, MB |",
+        "|---|---|---|---|---|---|---|---|---|",
     ]
     for name, case in cases.items():
         runs = case["runs"]
         wall = [r["wall_s"] for r in runs]
         lines.append(" | ".join([
-            f"| {name} ({case['seconds']:g} s, {case['scenes']} scenes)", str(len(runs)), spread(wall, 1),
+            f"| {name}", f"{case['seconds']:g}", str(case["scenes"]), spread(wall, 1),
             f"{case['seconds'] / median(wall):.2f}×", spread(case["loudness_pass_s"], 2),
             f"{median([r['cpu_s'] / r['wall_s'] for r in runs]):.1f}", spread([r["peak_mib"] for r in runs], 0),
             f"{median([r['bytes'] for r in runs]) / 1e6:.2f} |"]))
     if results["ssim"]:
-        lines += ["", "| Same 30 s video | Render time, s | File, MB | SSIM against a CRF 1 render |", "|---|---|---|---|"]
+        lines += ["", "| x264 preset, same 30 s video | Render time, s | File, MB | SSIM against a near-lossless render (1 = identical) |", "|---|---|---|---|"]
         for name, value in results["ssim"].items():
             runs = cases[name]["runs"]
             lines.append(f"| `{cases[name]['preset']}` | {spread([r['wall_s'] for r in runs], 1)} | "
