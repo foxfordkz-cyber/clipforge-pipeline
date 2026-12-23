@@ -24,6 +24,7 @@ async def render_timeline(tl: Timeline, asset_root: Path, work: Path, emit: Emit
         if not shutil.which(tool):
             raise RenderError(f"{tool} was not found. Install FFmpeg 6.1 or newer and put it on PATH")
     media, warnings = await asyncio.to_thread(find_media, tl, asset_root)
+    compiler.compile_render(tl, media, "out.mp4")  # refuses now what it would refuse after the loudness pass
     warnings += await asyncio.to_thread(font_warnings, captions.fonts(tl))
     for message in warnings:
         await emit({"type": "warning", "message": message})

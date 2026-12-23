@@ -4,6 +4,8 @@ Describe a short vertical video in one JSON file (scenes, transitions, captions,
 to an MP4 with FFmpeg. The repository also has the job queue and the worker loop to run renders in the
 background.
 
+![Four frames of the example video: a title, a clip with blurred bars, a pan with Kazakh captions, and the end card](docs/demo.jpg)
+
 | Part | State |
 |---|---|
 | Timeline models, validation and timing arithmetic, `clipforge validate` | works, tested |
@@ -17,7 +19,7 @@ background.
 ## Make a video
 
 You need Python 3.12 or newer and FFmpeg 6.1 or newer on `PATH`, built with libass and libx264. The
-usual packages have both: `apt install ffmpeg`, `choco install ffmpeg`.
+usual packages have both: `apt install ffmpeg` (Ubuntu 24.04 or newer), `choco install ffmpeg`.
 
 ```bash
 git clone https://github.com/foxfordkz-cyber/clipforge-pipeline
@@ -64,15 +66,14 @@ included, so they pass `validate` but do not render until you add those files.
 | `beat_grid.offset` other than 0, transparent scene or background colours | refused |
 | The sound of a video clip | not used; add the file as an audio track too |
 
-"Refused" means that `clipforge render` stops before it starts FFmpeg and names the feature.
+"Refused" means that `clipforge render` stops before it renders anything and names the feature.
 `clipforge validate` accepts these timelines, because they are valid in the format.
 
 A font that is not installed is a warning, not an error: libass draws the text with another font. The
 check uses `fc-list`, which Windows does not have, so there the warning only says that the fonts were not
 checked.
 
-Text from a timeline is written to a subtitle file and never becomes part of the FFmpeg command or filter
-graph. The tests render braces, quotes, colons, backslashes, percent signs, and Cyrillic and Kazakh
+Caption text is written to a subtitle file and never becomes part of the FFmpeg command or filter graph. The tests render braces, quotes, colons, backslashes, percent signs, and Cyrillic and Kazakh
 letters, and check that every character is drawn. That check needs the DejaVu Sans Mono font and
 `fc-list`, so it runs only on Linux.
 

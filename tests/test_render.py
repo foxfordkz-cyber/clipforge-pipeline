@@ -10,7 +10,7 @@ from ffmpeg_tools import Frame, clip, level, loudness, near, picture, probe, sou
 
 from clipforge import render as render_module
 from clipforge.cli import main
-from clipforge.compiler import RenderError
+from clipforge.compiler import Media, RenderError
 from clipforge.queue.sqlite_queue import SQLiteQueue
 from clipforge.render import find_media, font_warnings, render_job, render_timeline
 from clipforge.timeline.models import XFADE_TRANSITIONS, Timeline
@@ -263,6 +263,25 @@ def test_video_without_sound_has_a_silent_track(tmp_path, tracks):
 
 
 # --------------------------------------------------------------------------- assets
+
+
+def test_refusal_comes_before_any_ffmpeg_run(tmp_path, monkeypatch):
+    """The loudness pass runs first, so a clip that is refused must not wait for it."""
+    media = {"v.mp4": Media(tmp_path / "v.mp4", 2), "a.wav": Media(tmp_path / "a.wav", 9)}
+    monkeypatch.setattr(render_module.shutil, "which", lambda name: name)
+    monkeypatch.setattr(render_module, "find_media", lambda tl, root: (media, []))
+    started = []
+
+    async def run_ffmpeg(args, **options):
+        started.append(args)
+        raise AssertionError("FFmpeg was started")
+
+    monkeypatch.setattr(render_module, "run_ffmpeg", run_ffmpeg)
+    tl = timeline([{"id": "a", "type": "video", "src": "v.mp4", "duration": 3, "trim_in": 1}],
+                  audio_tracks=[{"id": "m", "role": "music", "src": "a.wav"}])
+    with pytest.raises(RenderError, match="trim_in"):
+        render(tl, tmp_path, tmp_path / "work")
+    assert not started
 
 
 def test_missing_file_is_named(tmp_path):
