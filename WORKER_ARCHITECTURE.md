@@ -39,7 +39,7 @@ CLIPFORGE_QUEUE_URL=redis://redis:6379/0              # docker-compose.yml sets 
 | # | Requirement | Why it matters for video rendering |
 |---|---|---|
 | R1 | Zero-dependency local mode | Contributors must be able to run `clipforge render` and the API without installing Redis. |
-| R2 | Horizontally scalable production mode | A 60 s 1080×1920 render takes 1–5 min of 4 CPU cores; throughput comes from more workers, not a faster queue. |
+| R2 | Horizontally scalable production mode | A 60 s 1080×1920 video took 83 to 124 s on 4 vCPUs (`BENCHMARK_PLAN.md`); throughput comes from more workers, not a faster queue. |
 | R3 | Idempotent submission | Clients retry on network errors; the same timeline + assets must never be rendered twice concurrently, and a finished render should be returned, not repeated. |
 | R4 | Live progress | Web UIs show a progress bar; progress must survive a reconnect (replay from a sequence number). |
 | R5 | Bounded resource use | One broken input (an endless stream, a corrupted file, a filtergraph that never terminates) must not pin a worker forever or leave orphan `ffmpeg` processes. |
@@ -122,12 +122,11 @@ The `QueueBackend` contract in §4 is written so that this swap changes no calle
 ```
 
 **Concurrency default = 1 render per worker.** One render's peak memory grows with the number of scenes
-(the benchmark pilot measured 1.1 GB for 15 s and 2.6–3.0 GB for 60 s timelines), so one render per
-container keeps `mem_limit` predictable. (The pilot figures here and in §7 and §9 cannot be reproduced yet; see `BENCHMARK_PLAN.md` §8.) Scale by adding worker containers, each with a CPU and memory
-limit (§9). The pilot also showed that Ken Burns-heavy timelines keep only about 2.2 of 4 cores busy, because
-`zoompan` runs on one thread, while clip-based timelines use about 3.4. Two concurrent renders per 4-core
-container may therefore raise throughput for image-heavy workloads; that is untested, and `BENCHMARK_PLAN.md`
-§8 lists it as the next measurement before changing the default.
+(measured: 1.1 GiB for 15 s with 4 scenes, 2.4 GiB for 60 s with 16 scenes, see `BENCHMARK_PLAN.md`), so one render per
+container keeps `mem_limit` predictable. Scale by adding worker containers, each with a CPU and memory limit (§9).
+The demo keeps 2.5 to 2.8 of 4 cores busy, because the filters of a picture scene run on one thread. Two renders at once on 4 cores may
+therefore finish more videos per hour. That is not measured; `BENCHMARK_PLAN.md` §4.1 lists it as something to measure
+before changing the default.
 
 ---
 
@@ -202,8 +201,8 @@ same worker loop (Appendix C); only the backend object differs.
 
 ## 5. Idempotency keys
 
-A render is a pure function of its inputs, so the key is a content hash of **everything that changes the
-output bytes** and nothing else:
+The inputs decide what the video shows, so the key is a content hash of **everything that changes the
+video** and nothing else. (Two renders with the same key are not equal byte for byte, see `TIMELINE_SPEC.md`.)
 
 ```python
 def idempotency_key(tl: Timeline, asset_root: Path, ffmpeg_version: str, fonts: list[Path]) -> str:
@@ -241,7 +240,7 @@ Enforcement per backend:
 | Both | Before enqueueing, `HEAD` the content-addressed output `out/{key}.mp4`; if it exists, return a synthetic succeeded job without queueing. | As long as the file exists |
 
 Because outputs are content-addressed and published atomically (§8), even the rare duplicate execution
-(a worker that loses its lease but keeps running) writes the same bytes to the same name. Delivery is
+(a worker that loses its lease but keeps running) writes the same video to the same name. Delivery is
 **at-least-once; the observable result is exactly-once.**
 
 ---
@@ -295,8 +294,8 @@ Every event is a JSON object with a per-job `seq` assigned by the EventBus:
 | `warning` | `code` (not yet), `message` (e.g. `optional_audio_missing`, TIMELINE_SPEC §5.4.5) | As they occur |
 | `log` | `level`, `message` (stderr tail on failure, ≤ 4 KB) | On failure only |
 
-Whole-job `fraction` weights the two FFmpeg passes by their measured cost: `loudness_measure` covers 0.00–0.03
-(it decodes audio only and took 1–3 % of wall time in the benchmark pilot), `render` covers 0.03–0.98, `finalize` (atomic move, metadata) 0.98–1.00. Within a pass,
+Whole-job `fraction` weights the two FFmpeg passes by their cost: `loudness_measure` covers 0.00–0.03
+(it only reads the sound and takes 1 to 2 % of the time of a video with several scenes, see `BENCHMARK_PLAN.md`), `render` covers 0.03–0.98, `finalize` (atomic move, metadata) 0.98–1.00. Within a pass,
 `fraction = out_time_us / 1e6 / T` from FFmpeg's `-progress pipe:1` key/value blocks (`out_time_us`, `frame`,
 `speed`, `progress=continue|end`). `eta_s = (1 − fraction) × elapsed / fraction` once `fraction > 0.05`.
 
@@ -331,13 +330,13 @@ proxies that block WebSockets; `Last-Event-ID` carries `seq`.
   pass-1 JSON, and the encoder output.
 * **Publish atomically**: move the finished file to `{out}/{key}.mp4.partial-{job_id}` (same filesystem as
   `out`), then `os.replace()` to `{out}/{key}.mp4`. Readers never see a partial file; two racing attempts
-  both produce identical bytes, and the last `replace` wins harmlessly.
+  both hold the same video, and the last `replace` wins harmlessly.
 * **Remove the attempt directory in `finally`**, on success, failure and cancellation.
 * **Startup janitor**: when a worker starts it deletes attempt directories and `.partial-*` files older than
   6 h (covers `SIGKILL`/OOM where `finally` never ran). Running it per worker is safe because live attempts are
   younger than the cut-off (the wall-clock timeout cap is 3 h).
-* Put `CLIPFORGE_TMP` on local disk (container volume or `tmpfs` with a size limit), never on NFS. Budget
-  ≈ 2× the final output size plus 200 MB; measure it in `BENCHMARK_PLAN.md` §4.
+* Put `CLIPFORGE_TMP` on local disk (container volume or `tmpfs` with a size limit), never on NFS. As a first
+  guess, not a measurement: 2× the final output size plus 200 MB.
 
 ---
 
@@ -353,7 +352,7 @@ container setup and signal handling, which do not exist yet.
 | Machine-readable progress | `-progress pipe:1 -nostats`; stdout is parsed as `key=value` blocks ending with `progress=` |
 | Bounded stderr | Ring buffer of the last 200 lines; attached to the error and the `log` event on failure |
 | Own process group | `start_new_session=True` → FFmpeg (and anything it spawns) gets its own group; kills use `os.killpg` |
-| Wall-clock timeout | `render_timeout(T, fps) = min(3 h, 120 s + 6 × T × (2 if fps ≥ 60 else 1))`; calibrate the factor from the benchmark's p99 speed |
+| Wall-clock timeout | `render_timeout(T, fps) = min(3 h, 120 s + 6 × T × (2 if fps ≥ 60 else 1))`; the slowest benchmark case needs 2.6 s per second of video at 30 fps, 60 fps is not measured yet |
 | Stall watchdog | If `out_time` has not advanced for 60 s, kill (catches a source that blocks, e.g. a network input or a FIFO) |
 | Kill sequence | `SIGTERM` to the group → wait `kill_grace_s` (5 s) → `SIGKILL` to the group → wait 5 s. On Windows: `taskkill /F /T`, because `ffmpeg.exe` can be a launcher (Chocolatey) whose child would survive |
 | Cancellation | Any `CancelledError` (user cancel via heartbeat, ARQ `job_timeout`/abort, worker shutdown) runs the same kill sequence before re-raising |
@@ -394,7 +393,7 @@ services:
       CLIPFORGE_OUT: /work/out
     volumes: ["assets:/work/assets:ro", "out:/work/out", "tmp:/work/tmp"]
     cpus: "4"
-    mem_limit: 6g                   # ≥ 1.5 × peak RSS of the longest timeline accepted (60 s pilot: 3.0 GB)
+    mem_limit: 6g                   # ≥ 1.5 × peak memory of the longest timeline accepted (60 s, 16 scenes: 2.5 GiB)
     deploy: {replicas: 2}
     depends_on: {redis: {condition: service_healthy}}
 
