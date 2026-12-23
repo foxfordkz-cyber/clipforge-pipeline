@@ -20,7 +20,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, ubuntu-latest, windows-latest]
-        files: ["tests/test_parts.py", "--ignore=tests/test_parts.py"]
+        files: ["tests/test_parts.py"]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -36,11 +36,12 @@ jobs:
         run: choco install ffmpeg --no-progress -y
       - run: python -m pip install -e ".[dev]"
       - run: python -m pytest -v -rs --durations=5 ${{ matrix.files }}
-  same:
+  crash:
     strategy:
       fail-fast: false
       matrix:
-        cases: ["'demo' 'clip'", "'30 s'", "'picture' 'picture, not moving'", "'picture, graded' 'picture, contain' 'picture, blur_pad'", "'educational_explainer'", "'stress_test_edge_cases'", "'tech_repo_demo'", "'dark_folklore_story'", "'travel_cinematic_broll'"]
+        template: [tech_repo_demo, stress_test_edge_cases]
+        copy: [1, 2, 3]
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
@@ -56,4 +57,4 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-dejavu fonts-inter
       - run: python -m pip install -e ".[dev]"
-      - run: python benchmarks/compare_versions.py before --runs 1 --cases ${{ matrix.cases }}
+      - run: python experiments/crash.py ${{ matrix.template }} 2

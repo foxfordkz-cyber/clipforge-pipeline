@@ -101,7 +101,8 @@ async def _together(limit: int, jobs: list[Coroutine]) -> None:
         await asyncio.gather(*tasks)
     finally:
         for task in tasks:
-            task.cancel()
+            if not task.cancelling():  # a second cancel would interrupt run_ffmpeg while it waits for FFmpeg to end
+                task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
 

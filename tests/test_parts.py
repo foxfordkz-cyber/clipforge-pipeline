@@ -105,7 +105,10 @@ def test_parts_give_the_same_frames_as_one_run(tmp_path, fps):
         assert info["video"]["r_frame_rate"] == f"{fps}/1" and int(info["video"]["nb_read_frames"]) == frames
         assert float(info["video"]["start_time"]) == float(info["audio"]["start_time"]) == 0
         assert float(info["audio"]["duration"]) == pytest.approx(tl.total_duration(), abs=1 / fps)
-        assert [info["video"][k] for k in ("color_space", "color_primaries", "color_transfer")] == ["bt709"] * 3
+        assert (info["video"]["color_space"], info["video"]["color_range"]) == ("bt709", "tv")
+    one, joined = ({k: v for k, v in probe(path)["video"].items() if k.startswith("color") or k in ("profile", "level", "pix_fmt")}
+                   for path in (whole, parts))
+    assert one == joined
     done = [e["fraction"] for e in events if e["type"] == "progress"]
     assert done == sorted(done) and done[-1] >= 0.95
 
@@ -129,7 +132,7 @@ def test_a_graded_picture_and_a_graded_clip_have_the_same_colours(tmp_path):
     """The picture is graded once, the clip frame by frame."""
     picture(tmp_path / "p.png", hexa(BLUE, "0x"))
     clip(tmp_path / "v.mp4", hexa(BLUE, "0x"))
-    look = {"grade": {"brightness": 0.05, "contrast": 1.1, "gamma": 0.9}}
+    look = {"grade": {"brightness": 0.15, "contrast": 1.2, "saturation": 0.8}}
     kinds = [{"type": "image", "src": "p.png"}, {"type": "image", "src": "p.png", "motion": None},
              {"type": "image", "src": "p.png", "fit": "contain"}, {"type": "video", "src": "v.mp4"}]
     tl = timeline([{"id": f"s{i}", "duration": 0.4, "fx": look} | kind for i, kind in enumerate(kinds)])
