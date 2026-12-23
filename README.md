@@ -59,6 +59,7 @@ included, so they pass `validate` but do not render until you add those files.
 | Scene lengths in beats | yes |
 | Captions from a file (`subtitles.source: "file"`) | refused |
 | Fonts from a file (`font_file`) | refused; install the font on the system |
+| A trimmed video clip that is too short for its scene and has to loop | refused; freeze it with `loop_if_short: false` or cut the file |
 | HEVC (`libx265`), MOV container | refused |
 | `beat_grid.offset` other than 0, transparent scene or background colours | refused |
 | The sound of a video clip | not used; add the file as an audio track too |

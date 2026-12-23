@@ -193,3 +193,13 @@ def test_loudness_report_is_read_from_the_end_of_stderr():
     from clipforge.render import parse_loudness
     report = {"input_i": "-19.59", "normalization_type": "linear"}
     assert parse_loudness("size=N/A {odd}\n[Parsed_loudnorm_9 @ 0x1] \n" + json.dumps(report, indent=1) + "\n") == report
+
+
+def test_trimmed_clip_that_would_have_to_loop_is_refused_with_advice():
+    """FFmpeg would loop from the start of the file and show the part that trim_in skips."""
+    tl = timeline(scenes=[{"id": "a", "type": "video", "src": "v.mp4", "duration": 3, "trim_in": 1}])
+    long_enough, short, unknown = ({"v.mp4": Media(Path("/v.mp4"), d)} for d in (4, 3, None))
+    assert "-stream_loop" not in compiler.compile_render(tl, long_enough, "out.mp4")
+    for media in (short, unknown):
+        with pytest.raises(RenderError, match="scene 'a'.*loop_if_short to false"):
+            compiler.compile_render(tl, media, "out.mp4")

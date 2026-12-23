@@ -127,28 +127,20 @@ def test_short_clip_can_freeze_and_a_clip_can_be_trimmed_and_sped_up(tmp_path):
     out, _ = render(timeline([
         {"id": "freeze", "type": "video", "src": "rg.mp4", "duration": 3, "loop_if_short": False},
         {"id": "loop", "type": "video", "src": "rg.mp4", "duration": 3},
-        {"id": "trim", "type": "video", "src": "rg.mp4", "duration": 0.5, "trim_in": 1.2},
+        {"id": "trim", "type": "video", "src": "rg.mp4", "duration": 0.5, "trim_in": 1.5},
         {"id": "fast", "type": "video", "src": "rg.mp4", "duration": 1, "speed": 2},
     ]), tmp_path, tmp_path / "work")
-    seen = [(0.5, RED), (1.5, GREEN), (2.8, GREEN), (3.5, RED), (5.5, RED), (6.2, GREEN), (6.7, RED), (7.3, GREEN)]
+    seen = [(0.5, RED), (1.5, GREEN), (2.8, GREEN), (3.5, RED), (5.5, RED), (6.2, GREEN), (6.45, GREEN), (6.7, RED), (7.3, GREEN)]
     assert [near(Frame(out, t).at(0.5, 0.5), rgb, 12) for t, rgb in seen] == [True] * len(seen)
     assert int(probe(out)["video"]["nb_read_frames"]) == 7.5 * 30
 
 
 @needs_ffmpeg
-def test_the_trimmed_head_does_not_come_back_when_a_source_loops(tmp_path):
-    from ffmpeg_tools import ffmpeg
-    clip(tmp_path / "r.mp4", hexa(RED, "0x"), 1)
-    clip(tmp_path / "g.mp4", hexa(GREEN, "0x"), 1)
-    ffmpeg("-i", tmp_path / "r.mp4", "-i", tmp_path / "g.mp4", "-filter_complex", "[0:v][1:v]concat=n=2",
-           "-c:v", "libx264", "-preset", "ultrafast", tmp_path / "rg.mp4")
+def test_the_trimmed_head_of_a_sound_does_not_come_back_when_it_loops(tmp_path):
     sound(tmp_path / "two.wav", "0.3*sin(2*PI*if(lt(t,1),440,3000)*t)", 2)
-    out, _ = render(timeline(
-        [{"id": "a", "type": "video", "src": "rg.mp4", "duration": 3, "trim_in": 1}],
-        audio_tracks=[{"id": "m", "role": "music", "src": "two.wav", "loop": True, "trim_in": 1}]),
-        tmp_path, tmp_path / "work")
+    out, _ = render(timeline([color("a", 3)], audio_tracks=[{"id": "m", "role": "music", "src": "two.wav", "loop": True, "trim_in": 1}]),
+                    tmp_path, tmp_path / "work")
     assert [level(out, 440, t, 0.6) < level(out, 3000, t, 0.6) - 20 for t in (0.2, 1.2, 2.2)] == [True] * 3
-    assert [near(Frame(out, t).at(0.5, 0.5), GREEN, 12) for t in (0.5, 1.5, 2.5)] == [True] * 3
 
 
 @needs_ffmpeg

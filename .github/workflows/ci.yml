@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:  # a new push to a pull request replaces the run of the previous one
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   CLIPFORGE_REQUIRE_FFMPEG: "1"  # a missing FFmpeg must fail the tests, not skip them
 
@@ -82,8 +86,8 @@ jobs:
       - name: One frame per second of each template
         if: always()
         run: |
-          for f in renders/*/out.mp4; do
-            ffmpeg -v error -y -i "$f" -vf "fps=1,scale=180:-1,tile=8x5" -frames:v 1 "$(basename "$(dirname "$f")").png"
+          for f in renders/*0/out.mp4; do  # pytest also makes a "current" link to each
+            ffmpeg -v error -y -i "$f" -vf "fps=1,scale=180:-1,tile=8x5:color=white" -frames:v 1 "$(basename "$(dirname "$f")").png"
           done
       - uses: actions/upload-artifact@v7
         if: always()

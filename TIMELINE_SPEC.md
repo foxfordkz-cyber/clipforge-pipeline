@@ -77,7 +77,7 @@ The normative definition is the Pydantic module in Appendix A; the JSON Schema i
 | `duration` | s > 0 \| null | null | null = to end of source, or to timeline end if `loop` |
 | `gain_db` | -60..20 | 0 | `volume=XdB` |
 | `fade_in`, `fade_out` | s ≥ 0 | 0 | `afade`; fade-out starts at `clip_dur - fade_out` |
-| `loop` | bool | false | `-stream_loop -1` on the input |
+| `loop` | bool | false | `-stream_loop -1` on the input; with `trim_in`, `aloop` after the trim, so the skipped part stays out |
 | `required` | bool | true | false: a missing file becomes `anullsrc` and a job warning (section 5.4.5) |
 | `ducking` | `Ducking \| null` | null | see 5.4.2 |
 
@@ -158,7 +158,7 @@ For 720x1280 every value scales by 2/3.
 
 This section describes [`compiler.py`](src/clipforge/compiler.py) (filter graph and arguments), [`captions.py`](src/clipforge/captions.py) (5.5) and [`render.py`](src/clipforge/render.py) (asset checks and the two FFmpeg runs). Stream labels in the formulas are chosen for reading; the compiler numbers them. Where the text says "measured", "seen in testing" or "the render", it refers to the drafting runs in section 7.2, which were made with an earlier compiler.
 
-Not implemented: `subtitles.source: "file"`, `font_file`, `libx265`, `mov`, `beat_grid.offset` other than 0, and transparent scene or background colours. A timeline that uses one of them is refused before FFmpeg starts, with an error that names the feature.
+Not implemented: `subtitles.source: "file"`, `font_file`, `libx265`, `mov`, `beat_grid.offset` other than 0, and transparent scene or background colours. Looping a clip that also has `trim_in` is not implemented either, because `-stream_loop` goes back to the start of the file and would show the skipped part. A timeline that uses one of them is refused before FFmpeg starts, with an error that names the feature.
 
 **Text and file names.** No text from a timeline enters the filter graph. Captions and callouts go into `subs.ass`, and each asset path is one item of the argument list. Two more rules follow from FFmpeg reading some inputs as instructions: images are opened with `-f image2 -pattern_type none`, so `%03d` in a file name is not a sequence, and `-format_whitelist` allows only plain media files, so a playlist renamed to `.mp4` cannot open other files. An asset that is a symbolic link out of the asset root is refused. `-map_metadata -1` keeps tags of the sources, such as a location, out of the result.
 

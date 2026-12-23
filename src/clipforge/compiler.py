@@ -130,10 +130,18 @@ def _scene(k: int, s: Scene, frames: int, tl: Timeline, media: MediaMap, n_input
             head = [_fit(k, s.fit, w, h, tl.canvas.background_color)]
         head[0] = f"[{n_inputs}:v]{head[0]}"
     elif isinstance(s, VideoScene):
+        loop = s.loop_if_short and not s.trim_in
+        if s.loop_if_short and s.trim_in:
+            # -stream_loop would go back to the start of the file and show the part that trim_in skips.
+            left = (media[s.src].duration or 0) - s.trim_in
+            if left < (frames - 2) / fps * s.speed:  # up to two missing frames are filled by tpad below
+                raise RenderError(f"scene '{s.id}': only {num(max(0, left))} s of the clip are left after trim_in, and "
+                                  "looping a trimmed clip is not supported yet. Make the scene shorter, set "
+                                  "loop_if_short to false to freeze the last frame, or cut the file")
         inputs = ["-format_whitelist", MEDIA_FORMATS, "-ss", num(s.trim_in),
-                  *(["-stream_loop", "-1"] if s.loop_if_short else []), "-i", str(media[s.src].path)]
+                  *(["-stream_loop", "-1"] if loop else []), "-i", str(media[s.src].path)]
         head = [f"[{n_inputs}:v]setpts=(PTS-STARTPTS)/{num(s.speed)}", f"fps={fps}"]
-        if not s.loop_if_short:
+        if not loop:
             head.append(f"tpad=stop_mode=clone:stop_duration={spare}")
         head.append(_fit(k, s.fit, w, h, tl.canvas.background_color))
     else:
