@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
-from typing import Awaitable, Callable
+from typing import Awaitable, Callable, Coroutine
 
 from clipforge import captions, compiler
 from clipforge.compiler import Media, MediaMap, RenderError
@@ -14,6 +15,10 @@ from clipforge.ffmpeg.runner import render_timeout, run_ffmpeg
 from clipforge.timeline.models import Timeline
 
 Emit = Callable[[dict], Awaitable[None]]
+
+PART_SECONDS = float(os.environ.get("CF_PART", 10))
+PROCESSES = int(os.environ.get("CF_PROC", 2))
+PART_THREADS = int(os.environ.get("CF_THREADS", 0))
 
 
 async def render_timeline(tl: Timeline, asset_root: Path, work: Path, emit: Emit,
@@ -47,14 +52,51 @@ async def render_timeline(tl: Timeline, asset_root: Path, work: Path, emit: Emit
             silent = float(measured["input_i"]) < -70  # also true for "-inf"
             loudness = "" if silent else compiler.loudnorm(tl, measured)
 
-    async def progress(p, fraction):
-        await emit({"type": "progress", "stage": "render", "fraction": round(fraction, 4),
-                    "out_time_s": p.out_time_s, "total_s": total, "speed": p.speed})
-
     await emit({"type": "stage", "stage": "render"})
-    await run_ffmpeg(compiler.compile_render(tl, media, "out.mp4", loudness=loudness, captions=bool(subtitles)),
-                     on_progress=progress, **limits)
+    parts = compiler.split(tl, PART_SECONDS)
+    done_s, speeds = [0.0] * len(parts), [0.0] * len(parts)
+
+    def progress(i: int):
+        async def report(p, _):
+            done_s[i], speeds[i] = p.out_time_s, 0.0 if p.done else p.speed or 0.0
+            out_time = min(total, sum(done_s))
+            await emit({"type": "progress", "stage": "render", "fraction": round(out_time / total, 4),
+                        "out_time_s": out_time, "total_s": total, "speed": sum(speeds) or p.speed})
+        return report
+
+    if len(parts) == 1:
+        await run_ffmpeg(compiler.compile_render(tl, media, "out.mp4", loudness=loudness, captions=bool(subtitles)),
+                         on_progress=progress(0), **limits)
+        return work / "out.mp4"
+
+    names = [f"part{i}.mp4" for i in range(len(parts))]
+    (work / "parts.txt").write_text("".join(f"file {name}\n" for name in names), encoding="utf-8", newline="\n")
+    await _together(PROCESSES, [
+        run_ffmpeg(compiler.compile_sound(tl, media, "sound.mp4", loudness=loudness), **limits),
+        *[run_ffmpeg(compiler.compile_part(tl, media, part, name, captions=bool(subtitles), threads=PART_THREADS),
+                     on_progress=progress(i), **limits) for i, (part, name) in enumerate(zip(parts, names))]])
+    await run_ffmpeg(compiler.compile_join(tl, "parts.txt", "sound.mp4", "out.mp4"), **limits)
     return work / "out.mp4"
+
+
+async def _together(limit: int, jobs: list[Coroutine]) -> None:
+    """Run at most `limit` jobs at a time. When one fails or this is cancelled, stop the others and wait for their end."""
+    gate = asyncio.Semaphore(limit)
+
+    async def one(job: Coroutine) -> None:
+        try:
+            async with gate:
+                await job
+        finally:
+            job.close()  # a job that never got its turn
+
+    tasks = [asyncio.create_task(one(job)) for job in jobs]
+    try:
+        await asyncio.gather(*tasks)
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
 
 
 async def render_job(payload: dict, work: str, emit: Emit) -> str:

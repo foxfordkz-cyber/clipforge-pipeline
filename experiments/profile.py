@@ -92,15 +92,16 @@ def time_part():
     variants = {"title (vignette)": (title, None), "title, still 420": (title, STILL),
                 "pan (no effects)": (pan, None), "pan, still 444": (pan, STILL_444), "pan, still 420": (pan, STILL),
                 "clip": (scenes(["clip"]), None), "colour": (scenes(["end"]), None)}
-    for only in (True, False):
-        print("-- filters only" if only else "-- with x264")
+    for only in (False,):
+        print("-- with x264")
         table({n: command(d, c, only, f"/tmp/{i}.mp4") for i, (n, (d, c)) in enumerate(variants.items())})
     print("-- x264 alone, from raw frames")
     raw = {}
     for name, scene in (("title", title), ("pan", pan), ("clip", scenes(["clip"]))):
         cmd = command(scene, out=f"/tmp/{name}.yuv")
         i = cmd.index("-map_metadata")
-        subprocess.run([*cmd[:cmd.index("[aout]") - 1], "-f", "rawvideo", "-y", f"/tmp/{name}.yuv"], check=True)
+        subprocess.run([*cmd[:cmd.index("[aout]") - 1], "-f", "rawvideo", f"/tmp/{name}.yuv",
+                        "-map", "[aout]", "-f", "null", "-"], check=True)
         encode = cmd[i + 4:cmd.index("-c:a")]
         raw[f"x264 {name}"] = ["ffmpeg", "-v", "error", "-nostdin", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", "1080x1920",
                                "-r", "30", "-i", f"/tmp/{name}.yuv", *encode, "-f", "mp4", "/tmp/raw.mp4"]

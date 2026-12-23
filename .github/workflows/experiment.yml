@@ -13,19 +13,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  profile:
+  parts:
     strategy:
       fail-fast: false
       matrix:
-        part: [time, stages, memory, formats]
-        os: [ubuntu-26.04]
-        include:
-          - {part: stages, os: ubuntu-24.04}
-          - {part: formats, os: ubuntu-24.04}
-    runs-on: ${{ matrix.os }}
+        args: ["experiments/parts.py 3 demo", "experiments/parts.py 3 picture", "experiments/parts.py 2 '30 s'", "experiments/parts.py 1 '60 s'", "experiments/profile.py time"]
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          path: base
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
@@ -34,4 +34,4 @@ jobs:
           sudo apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-dejavu
       - run: python -m pip install -e .
       - run: python -c "import runpy; runpy.run_path('examples/demo/make_demo.py')['make_assets']()"
-      - run: python experiments/profile.py ${{ matrix.part }}
+      - run: PYTHONPATH=${{ contains(matrix.args, 'profile') && 'base/src' || '' }} python ${{ matrix.args }}
