@@ -146,6 +146,6 @@ async def run_ffmpeg(
 
 def render_timeout(total_seconds: float, fps: int, factor_30: float = 6.0, base_s: float = 120.0,
                    cap_s: float = 3 * 3600) -> float:
-    """Wall-clock budget: base + factor x content length (x2 at 60 fps). Calibrate factor from BENCHMARK_PLAN p99."""
+    """Wall-clock budget: base + factor x content length (x2 at 60 fps). Measured speeds: BENCHMARK_PLAN.md."""
     factor = factor_30 * (2 if fps >= 60 else 1)
     return min(cap_s, base_s + factor * total_seconds)

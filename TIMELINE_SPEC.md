@@ -3,7 +3,7 @@
 Status: implemented and tested, except the features listed at the start of section 5 · Target: FFmpeg 6.1 or newer with `--enable-libass` · Output: vertical 9:16, 1080x1920 (720x1280 preview), 30 or 60 fps, H.264/AAC MP4
 
 A timeline is one JSON document that fully describes a render. The renderer is a pure function
-`render(timeline, asset_root) -> video.mp4`: the same timeline plus the same asset bytes plus the same renderer version produce the same output, and that triple is the job's idempotency key (see `WORKER_ARCHITECTURE.md`).
+`render(timeline, asset_root) -> video.mp4`: the same timeline plus the same asset bytes plus the same renderer version give the same video, and that triple is the job's idempotency key (see `WORKER_ARCHITECTURE.md`). The same video does not mean the same bytes: two renders of one timeline usually differ slightly in the encoded sound, and with `max_bitrate_kbps` also in the encoded picture.
 
 Contents
 
@@ -14,7 +14,7 @@ Contents
 5. FFmpeg compilation: exact filtergraph formulas
    5.1 Scene normalisation · 5.2 Ken Burns (`zoompan`) without jitter · 5.3 `xfade` offsets across N scenes · 5.4 Audio: ducking and `loudnorm` · 5.5 Subtitles: ASS karaoke and `ass=` in Docker · 5.6 Encoder settings
 6. A complete compiled example
-7. What was verified, and how (7.1 by tests here · 7.2 while drafting, not reproducible)
+7. What was verified, and how
 8. Appendix A: Pydantic v2 models (normative)
 9. Appendix B: JSON Schema (generated from Appendix A)
 
@@ -156,7 +156,7 @@ For 720x1280 every value scales by 2/3.
 
 ## 5. FFmpeg compilation: exact filtergraph formulas
 
-This section describes [`compiler.py`](src/clipforge/compiler.py) (filter graph and arguments), [`captions.py`](src/clipforge/captions.py) (5.5) and [`render.py`](src/clipforge/render.py) (asset checks and the two FFmpeg runs). Stream labels in the formulas are chosen for reading; the compiler numbers them. Where the text says "measured", "seen in testing" or "the render", it refers to the drafting runs in section 7.2, which were made with an earlier compiler.
+This section describes [`compiler.py`](src/clipforge/compiler.py) (filter graph and arguments), [`captions.py`](src/clipforge/captions.py) (5.5) and [`render.py`](src/clipforge/render.py) (asset checks and the two FFmpeg runs). Stream labels in the formulas are chosen for reading; the compiler numbers them.
 
 Not implemented: `subtitles.source: "file"`, `font_file`, `libx265`, `mov`, `beat_grid.offset` other than 0, and transparent scene or background colours. Looping a clip that also has `trim_in` is not implemented either, because `-stream_loop` goes back to the start of the file and would show the skipped part. A timeline that uses one of them is refused before FFmpeg starts, with an error that names the feature.
 
@@ -198,16 +198,9 @@ Video scenes: `-ss <trim_in>` before `-i` (fast and, because the output is re-en
 
 **Why it shakes.** `zoompan` crops a window of `iw/zoom × ih/zoom` input pixels at `(x, y)` and scales it to `s`. The crop position is snapped to whole **input** pixels each frame. When the input is about the size of the output, one input pixel is about one output pixel. A slow zoom therefore moves in irregular 0-or-1-pixel steps, and the eye reads that as shaking.
 
-**The fix: upscale first.** Fit the image to `S·W × S·H` (S = 4 by default), then `zoompan` down to `W×H`. The rounding step becomes `1/S` of an output pixel. Measured on a 5-second 1.0→1.1 zoom (section 7):
+**The fix: upscale first.** Fit the image to `S·W × S·H` (S = 4 by default), then `zoompan` down to `W×H`. The rounding step becomes `1/S` of an output pixel. With S = 4 that is a quarter of a pixel.
 
-| `supersample` S | RMS deviation from ideal path | max deviation | frame-to-frame irregularity (std of 2nd difference) |
-|---|---|---|---|
-| 1 | 0.275 px | 0.686 px | 0.755 px |
-| 2 | 0.143 px | 0.349 px | 0.399 px |
-| **4 (default)** | **0.074 px** | **0.191 px** | **0.187 px** |
-| 8 | 0.043 px | 0.107 px | 0.107 px |
-
-Each doubling halves the error. S = 4 costs one 4320x7680 frame (≈ 50 MB in yuv420p, ≈ 100 MB in RGB) per scene, and it is computed once: an image input is a single frame, so the upscale runs once and `zoompan` emits `D + 1` frames from it (one is trimmed; see the notes below). Use S = 8 only for tiny sources or very slow pushes. Memory grows with S².
+Each doubling of S halves the step. How much shaking is left has not been measured with this compiler. S = 4 costs one 4320x7680 frame (≈ 50 MB in yuv420p, ≈ 100 MB in RGB) per scene, and it is computed once: an image input is a single frame, so the upscale runs once and `zoompan` emits `D + 1` frames from it (one is trimmed; see the notes below). Use S = 8 only for tiny sources or very slow pushes. Memory grows with S².
 
 **Image input must be a single frame.** Do **not** use `-loop 1` with `zoompan`: `d` is "for how many frames the effect will last for single input image" (FFmpeg docs), so a looped input produces `D` frames per input frame.
 
@@ -242,7 +235,7 @@ Notes:
 * `iw/ih` inside `zoompan` are the *upscaled* sizes; the clamp keeps the window inside the image, so a focus near an edge never shows a black border.
 * A pure pan uses `zoom_start = zoom_end > 1` (for example 1.08) and moves the focus. At zoom 1 there is nothing to pan across.
 * An ultra-tall image (for example 1:3) with `cover` and a focus moving from `y=0` to `y=1` gives a vertical scroll. See `stress_test_edge_cases.json`.
-* **`d = D + 1`, then `trim=end_frame=D`.** `zoompan` signals end of stream at the timestamp of its last frame, so the `fps` filter in the normalisation tail (5.1) treats that frame as having zero duration and drops it: `d=165` followed by `fps=30` yields 164 frames on FFmpeg 6.1. Asking for one extra frame and trimming to `D` gives exactly `D` frames whether or not a future FFmpeg changes this. The easing still divides by `D − 1`, so frame `D − 1` lands exactly on the end values. This was found by the benchmark's frame-count check (BENCHMARK_PLAN §8): without the extra frame, timelines that end on an image scene came out one frame short.
+* **`d = D + 1`, then `trim=end_frame=D`.** `zoompan` signals end of stream at the timestamp of its last frame, so the `fps` filter in the normalisation tail (5.1) treats that frame as having zero duration and drops it: `d=165` followed by `fps=30` yields 164 frames on FFmpeg 6.1. Asking for one extra frame and trimming to `D` gives exactly `D` frames whether or not a future FFmpeg changes this. The easing still divides by `D − 1`, so frame `D − 1` lands exactly on the end values. Without the extra frame, a timeline that ends on an image scene is one frame short. The tests count the frames of every render.
 * `zoompan` also exposes `in`, `it`, `ot`, `px`, `py`, `pzoom`, `duration`; the option set `zoom|z, x, y, d, s, fps` is identical in 6.1, 7.1 and current master.
 
 ### 5.3 `xfade` offsets across N variable-length scenes
@@ -266,7 +259,7 @@ Equivalently, as the compiler builds it: keep a running length `L` (starting at 
 | 0 | 3.2 − 0.4 = **2.8** | |
 | 1 | 11.2 − 0.8 = **10.4** | |
 | 2 | 19.2 − 1.2 = **18.0** | |
-| 3 | 27.2 − 1.6 = **25.6** | T = 31.2 − 1.6 = **29.6 s** (ffprobe on the render: 29.600000) |
+| 3 | 27.2 − 1.6 = **25.6** | T = 31.2 − 1.6 = **29.6 s** |
 
 ```
 [s0][s1]xfade=transition=slideleft:duration=0.4:offset=2.8[x0];
@@ -318,7 +311,7 @@ The voice is used twice, once in the mix and once as the key, so it is split:
 
 If one music track ducks under several tracks, their key copies are summed first with `amix=inputs=n:normalize=0`. If one voice keys several beds, `asplit` gets one output per use plus one for the mix.
 
-Measured with the explainer settings (section 7): the music drops **11 dB** while the voice is active and returns to **0 dB** within the 1.4 s pauses. Recommended starting points: storytelling `ratio 4-6, release 600-900 ms` (slow and invisible); fast talking-head `ratio 8-10, attack 5 ms, release 250 ms`; ambience `ratio 3-6` so the room never vanishes completely.
+`tests/test_render.py` checks that music with the default settings is more than 6 dB quieter under a voice than after it. Starting points to try: storytelling `ratio 4-6, release 600-900 ms` (slow and invisible); fast talking-head `ratio 8-10, attack 5 ms, release 250 ms`; ambience `ratio 3-6` so the room never vanishes completely.
 
 #### 5.4.3 Mix
 
@@ -351,10 +344,10 @@ From the JSON block that follows `[Parsed_loudnorm_…]` on stderr, read `input_
 
 * `linear=true` is a request: if the constant gain needed would push true peak over `TP`, `loudnorm` falls back to dynamic. With `print_format=json`, pass 2 would report this as `"normalization_type"`; the renderer does not log it yet.
 * If pass 1 reports `input_i` of `-inf` or below -70 (a silent mix), skip `loudnorm` and pass the audio through. Normalising silence is meaningless.
-* `two_pass: false` means single-pass dynamic only: about 2x faster on audio, slightly less accurate, with possible gentle pumping.
+* `two_pass: false` means single-pass dynamic only: it saves the first pass, but the gain follows the sound, so quiet and loud parts can pump. BENCHMARK_PLAN.md shows how little time the first pass takes.
 * Pass 1 and pass 2 measure the same graph; the compiler builds both from one function, so they cannot diverge.
 
-Measured result: all five template renders landed between -14.0 and -13.8 LUFS integrated, with true peak at or below -2.5 dBTP (section 7 has every number).
+`tests/test_templates_render.py` checks that each of the five templates lands within 1 LU of its target. True peak is not checked.
 
 #### 5.4.5 Missing-audio fallback
 
@@ -432,7 +425,7 @@ Dialogue: 0,0:00:03.46,0:00:04.01,Caption,,0,0,0,,One: {\1c&H00D4FF&}export{\1c&
 #### 5.5.4 Pagination, overflow, escaping
 
 * **Lines**: greedy fill up to `max_chars_per_line` (counting characters, which is close enough for proportional fonts at these sizes). **Pages**: `max_lines` lines per event. Page *p* starts at its first word's start (segment start for page 0) and ends where the next page starts (segment end for the last page).
-* **Overflow policy**: a single token longer than `max_chars_per_line` is split after hyphens, or hard-split with a trailing hyphen, and its time span is divided in proportion to piece length. Without this, `WrapStyle 2` lets the word run off-screen. This was seen in testing and then fixed (section 7).
+* **Overflow policy**: a single token longer than `max_chars_per_line` is split after hyphens, or hard-split with a trailing hyphen, and its time span is divided in proportion to piece length. Without this, `WrapStyle 2` lets the word run off-screen.
 * **Escaping** user text: `{` and `}` open override blocks, and `\` followed by `n`, `N` or `h` is a line break or hard space. The compiler writes `\{` and `\}`, which libass draws as plain braces, and inserts U+2060 (word joiner) after every `\`, so `C:\new\path` renders literally. Control characters, including line breaks, become one space. `tests/test_render.py` renders such text and measures its width.
 * `uppercase` uses Python's Unicode-aware `str.upper()` (`ё → Ё`, `ә → Ә`, `ß → SS`).
 
@@ -481,7 +474,7 @@ Do not use a `-bookworm` base: Debian 12's `ffmpeg` package is 5.1. Debian 13 (t
 * Level 4.1 covers 1080x1920@30 and 4.2 covers @60 (rule 10).
 * `-movflags +faststart` moves the `moov` atom to the front so the upload can be inspected while streaming.
 * A 2 s GOP is a reasonable default; platforms re-encode anyway, so going lower only helps scrubbing in previews.
-* CRF 17-19 keeps the upload close to visually lossless, so the platform's re-encode starts from a clean source. Rendered bitrates on synthetic test patterns were 3.0-4.3 Mb/s for four templates. `dark_folklore_story` was the exception: its film grain (`grain: 7`) is random per frame, and at CRF 18 the first render came out at **42.9 Mb/s**. The template now sets `max_bitrate_kbps: 16000`, and the re-render measured 16.5 Mb/s total (16.3 video; VBV allows a small overshoot of the average). Any template with grain, or real photography (usually 8-15 Mb/s at CRF 18), should set `max_bitrate_kbps`; platforms re-encode anything above roughly 20 Mb/s anyway.
+* CRF 17-19 keeps the upload close to visually lossless, so the platform's re-encode starts from a clean source. Film grain is random in every frame and compresses badly, so `dark_folklore_story` (`grain: 7`) sets `max_bitrate_kbps: 16000`. Set a limit for any timeline with grain or detailed footage.
 * `-progress <file|pipe:1> -nostats` gives machine-readable progress (`out_time_us`, `frame`, `speed`, `progress=end`) for the worker's WebSocket events.
 * With x265 add `-tag:v hvc1` so Apple players accept the MP4.
 
@@ -506,16 +499,14 @@ color=c=0x101828:s=1080x1920:r=30:d=4.033333,fps=30,trim=end_frame=120,settb=AVT
 [mix]loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=-19.59:measured_TP=-10:measured_LRA=1:measured_thresh=-29.59:offset=0.09:linear=true,aresample=48000,atrim=end=29.6[aout]
 ```
 
-Inputs: `-i 00_hook.png -i 01_point_ratio.png -i 02_point_fps.png -i 03_point_loudness.png -i voiceover.wav -stream_loop -1 -i light_bed.wav`. The `measured_*` values are pass 1's output for that render.
+Inputs: `-i 00_hook.png -i 01_point_ratio.png -i 02_point_fps.png -i 03_point_loudness.png -i voiceover.wav -stream_loop -1 -i light_bed.wav`. The `measured_*` values are an example of what pass 1 prints; `tests/test_compiler.py` uses the same ones.
 
 ## 7. What was verified, and how
-
-### 7.1 By tests in this repository
 
 `tests/test_timeline.py`, run by CI, checks that:
 
 * the published JSON Schema is valid Draft 2020-12 and is exactly what the models generate;
-* all five templates pass both the schema and the models, and have the length in the table below and 642, 888, 1314, 936 and 1200 frames, in the order of the table;
+* all five templates pass both the schema and the models, and have the expected length: `stress_test_edge_cases` 10.7 s (642 frames), `educational_explainer` 29.6 s (888), `tech_repo_demo` 21.9 s (1314), `travel_cinematic_broll` 31.2 s (936), `dark_folklore_story` 40.0 s (1200);
 * the `xfade` offsets of `educational_explainer` are those worked out in 5.3, and the scene starts of `travel_cinematic_broll` fall on beats 0, 4, 8, 10, 12, 16, 24, 32, 34, 36, 40 and 44;
 * timelines that break the rules in section 3 are rejected with a message about the broken rule.
 
@@ -525,44 +516,9 @@ Inputs: `-i 00_hook.png -i 01_point_ratio.png -i 02_point_fps.png -i 03_point_lo
 
 `tests/test_templates_render.py` renders the five templates at 1080x1920 with generated media and checks length, exact frame count, loudness within 1 LU of the target, and that no scene is empty. CI uploads one frame per second of each as `template-frames`.
 
-### 7.2 While drafting (not reproducible from this repository)
+Render time, memory and file size are measured by a separate benchmark, see [BENCHMARK_PLAN.md](BENCHMARK_PLAN.md).
 
-The rest of this section records runs made while the specification was written, with a draft compiler and synthetic assets that were not kept. Treat these figures as notes that guided the design, not as results: they have to be measured again with the compiler in this repository.
-
-Environment: FFmpeg **6.1.1** (Ubuntu build with libass, libfreetype, libfontconfig, libfribidi, libharfbuzz), Python 3.13, Pydantic 2.13.5, jsonschema 4.26 (Draft 2020-12), 4 vCPU / 15 GB RAM, no GPU. Assets were synthetic: `testsrc2` images and clips at the aspect ratios each template needs, band-limited gated noise as a speech stand-in (2.6 s on, 1.4 s off), synthesised tones as music.
-
-**Renders.** Each template was compiled by the draft implementation of section 5 and rendered end to end with FFmpeg 6.1.1, two-pass loudness included. All five exited with code 0, produced 1080x1920 H.264 High with bt709 tags, and their container duration equals the computed `T` exactly.
-
-| Template | fps / level | T (s) | Integrated | True peak | Total bitrate | Render time (4 vCPU) |
-|---|---|---|---|---|---|---|
-| `stress_test_edge_cases` | 60 / 4.2 | 10.700 | -13.8 LUFS | -6.1 dBTP | 3.07 Mb/s | ≈ 49 s |
-| `educational_explainer` | 30 / 4.1 | 29.600 | -14.0 LUFS | -4.3 dBTP | 3.02 Mb/s | 63.5 s |
-| `tech_repo_demo` | 60 / 4.2 | 21.900 | -14.0 LUFS | -2.5 dBTP | 3.43 Mb/s | 60.8 s |
-| `travel_cinematic_broll` | 30 / 4.1 | 31.200 | -13.8 LUFS | -3.3 dBTP | 4.33 Mb/s | 33.2 s |
-| `dark_folklore_story` | 30 / 4.1 | 40.000 | -14.0 LUFS | -3.8 dBTP | 16.46 Mb/s (capped; 42.9 uncapped) | 153.4 s |
-
-Bitrates and loudness in the table are from the final renders, after the frame fix below. Loudness was measured on the output files with `ebur128=peak=true`. Where pass 2 kept `linear` normalisation, the result sits within 0.2 LU of the target; the stress test's pass-1 and pass-2 input measurements differed by 0.19 LU (-16.01 vs -15.82), which is why it lands at -13.8 rather than -14.0.
-
-**Frame counts.** The benchmark's frame check (BENCHMARK_PLAN §8) found that timelines ending on an image scene came out one frame short (`dark_folklore_story` 1199 of 1200 frames, `stress_test_edge_cases` 641 of 642), because the `fps` filter drops `zoompan`'s last frame. After the `d = D + 1` fix in 5.2, every template re-rendered with exactly `round(T × fps)` frames: 642, 888, 1314, 936 and 1200 for the stress test, explainer, tech demo, travel and folklore templates, with loudness and bitrate unchanged.
-
-**Visual checks** (frame strips extracted at scene midpoints and at transition midpoints): karaoke fill and sweep colours, `active_word` yellow, `word_pop` scaling, Cyrillic and Kazakh glyphs (Ә Ғ Қ Ң Ө Ұ Ү Һ І), literal `{json}` and `C:\new\path`, `blur_pad` backgrounds, `contain` bars, vignette, grade and grain, the travel dissolve, and the lowest caption pixel at about y 1248 (`composite`) and y 1260 (`tiktok`). Two defects found this way were fixed in the draft compiler: a 26-character hyphenated token ran off-screen (now split, 5.5.4), and non-monospace callouts were stuck at the callout style's size (now `Callout.font_size`).
-
-**Missing optional audio.** The stress template's voiceover file does not exist and has `required: false`; the render logged the warning and substituted `anullsrc`, and the music ducking chain still linked.
-
-**Ken Burns jitter.** A 3 px white line on a 2160x3840 frame was tracked through a 5 s linear zoom 1.0→1.1 (150 frames at 30 fps), and its sub-pixel centroid was compared with the ideal path:
-
-| `supersample` S | RMS error (px) | max error (px) | std of 2nd difference (px) |
-|---|---|---|---|
-| 1 | 0.275 | 0.686 | 0.755 |
-| 2 | 0.143 | 0.349 | 0.399 |
-| 4 | 0.074 | 0.191 | 0.187 |
-| 8 | 0.043 | 0.107 | 0.107 |
-
-Error halves with each doubling of S, as predicted in 5.2. S = 4 (the default) keeps the worst-case position error under 0.2 px; S = 8 is only worth its cost for very slow zooms on high-contrast detail.
-
-**Ducking.** With the `educational_explainer` settings (threshold -30 dB, ratio 8, attack 20 ms, release 400 ms) the music measured 11.0-11.1 dB lower in voiced windows and returned to 0.0 dB change in the pauses.
-
-Not verified here: rendering inside the Docker image above (no Docker daemon in the test environment); FFmpeg 7.x binaries (options were checked against the 7.1 and master `doc/filters.texi` and are unchanged for every filter used, while master adds `loudnorm` `stats_file` and an `ass` `script` option); the TikTok and YouTube pixel values against their official template images (those image files could not be downloaded in the test environment); real speech and music material.
+Not verified: rendering inside the Docker image of section 5.5; how smooth a slow zoom looks at each `supersample`; the TikTok and YouTube pixel values against their official template images; real speech, music and footage.
 
 ---
 

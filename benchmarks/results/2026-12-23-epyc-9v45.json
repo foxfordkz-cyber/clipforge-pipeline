@@ -1,0 +1,238 @@
+{
+ "environment": {
+  "date": "2026-12-23",
+  "commit": "25ccd8979da0065b59efc5dca47d2697511da083",
+  "runner": "GitHub-hosted ubuntu26, image 20261214.36.1",
+  "cpu": "AMD EPYC 9V45 96-Core Processor",
+  "cpus": 4,
+  "memory_gib": 15.6,
+  "ffmpeg": "8.0.1-3ubuntu2",
+  "run": "https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51312349025"
+ },
+ "cases": {
+  "demo": {
+   "seconds": 12.7,
+   "scenes": 4,
+   "preset": "medium",
+   "runs": [
+    {
+     "wall_s": 17.964,
+     "cpu_s": 45.94,
+     "peak_mib": 1054.4,
+     "bytes": 9130284
+    },
+    {
+     "wall_s": 17.46,
+     "cpu_s": 44.83,
+     "peak_mib": 1048.7,
+     "bytes": 9129510
+    },
+    {
+     "wall_s": 17.818,
+     "cpu_s": 45.35,
+     "peak_mib": 1143.0,
+     "bytes": 9150894
+    },
+    {
+     "wall_s": 17.94,
+     "cpu_s": 45.48,
+     "peak_mib": 1058.6,
+     "bytes": 9128249
+    },
+    {
+     "wall_s": 17.92,
+     "cpu_s": 45.65,
+     "peak_mib": 1071.6,
+     "bytes": 9142549
+    }
+   ],
+   "loudness_pass_s": [
+    0.262,
+    0.263,
+    0.273,
+    0.281,
+    0.28
+   ]
+  },
+  "15 s": {
+   "seconds": 15.0,
+   "scenes": 4,
+   "preset": "medium",
+   "runs": [
+    {
+     "wall_s": 20.588,
+     "cpu_s": 53.29,
+     "peak_mib": 1162.4,
+     "bytes": 10611166
+    },
+    {
+     "wall_s": 20.541,
+     "cpu_s": 53.34,
+     "peak_mib": 1045.7,
+     "bytes": 10784720
+    },
+    {
+     "wall_s": 21.595,
+     "cpu_s": 55.92,
+     "peak_mib": 1140.9,
+     "bytes": 10751934
+    },
+    {
+     "wall_s": 20.385,
+     "cpu_s": 52.21,
+     "peak_mib": 1095.6,
+     "bytes": 10455051
+    },
+    {
+     "wall_s": 20.874,
+     "cpu_s": 53.38,
+     "peak_mib": 1134.4,
+     "bytes": 10680395
+    }
+   ],
+   "loudness_pass_s": [
+    0.321,
+    0.298,
+    0.32,
+    0.301,
+    0.292
+   ]
+  },
+  "30 s": {
+   "seconds": 30.0,
+   "scenes": 8,
+   "preset": "medium",
+   "runs": [
+    {
+     "wall_s": 42.202,
+     "cpu_s": 110.4,
+     "peak_mib": 1496.5,
+     "bytes": 22141740
+    },
+    {
+     "wall_s": 41.11,
+     "cpu_s": 107.23,
+     "peak_mib": 1532.8,
+     "bytes": 22263822
+    },
+    {
+     "wall_s": 43.245,
+     "cpu_s": 112.88,
+     "peak_mib": 1611.2,
+     "bytes": 22246053
+    },
+    {
+     "wall_s": 41.74,
+     "cpu_s": 109.25,
+     "peak_mib": 1527.7,
+     "bytes": 22377933
+    },
+    {
+     "wall_s": 40.287,
+     "cpu_s": 105.12,
+     "peak_mib": 1600.5,
+     "bytes": 22242264
+    }
+   ],
+   "loudness_pass_s": [
+    0.55,
+    0.529,
+    0.566,
+    0.557,
+    0.558
+   ]
+  },
+  "60 s": {
+   "seconds": 60.0,
+   "scenes": 16,
+   "preset": "medium",
+   "runs": [
+    {
+     "wall_s": 82.969,
+     "cpu_s": 221.29,
+     "peak_mib": 2526.8,
+     "bytes": 45381378
+    },
+    {
+     "wall_s": 80.975,
+     "cpu_s": 213.58,
+     "peak_mib": 2534.7,
+     "bytes": 45331057
+    },
+    {
+     "wall_s": 85.467,
+     "cpu_s": 225.08,
+     "peak_mib": 2477.8,
+     "bytes": 45397120
+    },
+    {
+     "wall_s": 82.468,
+     "cpu_s": 217.14,
+     "peak_mib": 2378.6,
+     "bytes": 45350888
+    },
+    {
+     "wall_s": 83.186,
+     "cpu_s": 218.21,
+     "peak_mib": 2465.5,
+     "bytes": 45319171
+    }
+   ],
+   "loudness_pass_s": [
+    1.034,
+    0.991,
+    1.034,
+    1.028,
+    1.025
+   ]
+  },
+  "30 s, veryfast": {
+   "seconds": 30.0,
+   "scenes": 8,
+   "preset": "veryfast",
+   "runs": [
+    {
+     "wall_s": 35.715,
+     "cpu_s": 72.03,
+     "peak_mib": 1254.5,
+     "bytes": 21953087
+    },
+    {
+     "wall_s": 36.009,
+     "cpu_s": 71.79,
+     "peak_mib": 1254.3,
+     "bytes": 22025163
+    },
+    {
+     "wall_s": 36.527,
+     "cpu_s": 72.73,
+     "peak_mib": 1283.9,
+     "bytes": 22022067
+    },
+    {
+     "wall_s": 35.404,
+     "cpu_s": 70.49,
+     "peak_mib": 1274.9,
+     "bytes": 22049422
+    },
+    {
+     "wall_s": 35.829,
+     "cpu_s": 71.28,
+     "peak_mib": 1299.1,
+     "bytes": 22032132
+    }
+   ],
+   "loudness_pass_s": [
+    0.528,
+    0.553,
+    0.555,
+    0.534,
+    0.525
+   ]
+  }
+ },
+ "ssim": {
+  "30 s": 0.985049,
+  "30 s, veryfast": 0.979484
+ }
+}

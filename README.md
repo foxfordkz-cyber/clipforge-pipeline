@@ -14,7 +14,8 @@ background.
 | FFmpeg runner: progress, timeouts, stall detection, kills the whole process group | works, tested with real FFmpeg |
 | SQLite job queue: deduplication, leases, retries, cancel, event log | works, tested |
 | Worker loop: claim, render, publish atomically, clean up | works, tested with a real timeline |
-| HTTP API, WebSocket events, Redis backend, Docker image, benchmark | designed, not written |
+| Benchmark of render time and memory | works, run on GitHub's Linux runners |
+| HTTP API, WebSocket events, Redis backend, Docker image | designed, not written |
 
 ## Make a video
 
@@ -36,6 +37,10 @@ downloaded, and then renders [`examples/demo/timeline.json`](examples/demo/timel
 12.7 seconds, 1080x1920. To see it without installing anything, open the newest successful run on the
 [Actions page](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions) and download the
 `demo-video` artifact (GitHub asks you to sign in for that).
+
+Rendering is slower than playing: a 30 second video took 61.5 s and 1.5 GiB of memory on 2026-12-23 (commit `940dcfa`,
+GitHub runner `ubuntu-26.04`, 4 vCPUs of an AMD EPYC 9V74, FFmpeg 8.0.1, [run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51316576882)).
+[BENCHMARK_PLAN.md](BENCHMARK_PLAN.md) has the other cases and what makes a video slow.
 
 For your own timeline:
 
@@ -120,7 +125,4 @@ are in [`tests/test_queue.py`](tests/test_queue.py) and [`tests/test_worker.py`]
 
 * [TIMELINE_SPEC.md](TIMELINE_SPEC.md): the format, its rules, and the FFmpeg filter graph that each part becomes
 * [WORKER_ARCHITECTURE.md](WORKER_ARCHITECTURE.md): the queue and worker design, and why SQLite and ARQ were chosen
-* [BENCHMARK_PLAN.md](BENCHMARK_PLAN.md): how rendering should be measured. Nothing has been measured with this compiler yet
-
-The render times, loudness and bitrate figures in these documents were recorded while drafting, with an
-earlier compiler that was not kept. They do not describe the compiler in this repository.
+* [BENCHMARK_PLAN.md](BENCHMARK_PLAN.md): how fast rendering is, how much memory it needs, how that is measured, and what is still to be measured
