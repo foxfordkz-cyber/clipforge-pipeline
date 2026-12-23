@@ -561,7 +561,7 @@ Not verified here: rendering inside the Docker image above (no Docker daemon in 
 
 ## 8. Appendix A: Pydantic v2 models (normative)
 
-The models are in [`src/clipforge/timeline/models.py`](src/clipforge/timeline/models.py). They need `pydantic>=2.9`. `regex_engine="python-re"` is needed because the asset-path pattern uses a look-ahead, which the default Rust regex engine rejects.
+The models are in [`src/clipforge/timeline/models.py`](src/clipforge/timeline/models.py). They need `pydantic>=2.10`. `regex_engine="python-re"` is needed because the asset-path pattern uses a look-ahead, which the default Rust regex engine rejects.
 
 ## 9. Appendix B: JSON Schema (generated)
 
