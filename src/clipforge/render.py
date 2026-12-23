@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from typing import Awaitable, Callable, Coroutine
 
@@ -22,8 +23,11 @@ PART_THREADS = int(os.environ.get("CF_THREADS", 0))
 
 
 async def render_timeline(tl: Timeline, asset_root: Path, work: Path, emit: Emit,
-                          timeout_s: float | None = None) -> Path:
-    """Render into `work` and return the finished file. Raises RenderError or FFmpegError."""
+                          timeout_s: float | None = None, part_seconds: float = PART_SECONDS) -> Path:
+    """Render into `work` and return the finished file. Raises RenderError or FFmpegError.
+
+    `timeout_s` is the time limit for all FFmpeg runs together.
+    """
     compiler.check_supported(tl)
     for tool in ("ffmpeg", "ffprobe"):
         if not shutil.which(tool):
@@ -39,21 +43,24 @@ async def render_timeline(tl: Timeline, asset_root: Path, work: Path, emit: Emit
         (work / compiler.CAPTIONS_FILE).write_text(subtitles, encoding="utf-8", newline="\n")
 
     total = tl.total_duration()
-    limits = {"total_seconds": total, "cwd": str(work),
-              "timeout_s": render_timeout(total, tl.canvas.fps) if timeout_s is None else timeout_s}
+    deadline = time.monotonic() + (render_timeout(total, tl.canvas.fps) if timeout_s is None else timeout_s)
+
+    async def ffmpeg(args: list[str], on_progress=None):
+        return await run_ffmpeg(args, on_progress=on_progress, total_seconds=total, cwd=str(work),
+                                timeout_s=max(0.0, deadline - time.monotonic()))
 
     loudness = ""
     if any(media[a.src] for a in tl.audio_tracks):
         loudness = compiler.loudnorm(tl)
         if tl.export_preset.loudness.two_pass:
             await emit({"type": "stage", "stage": "loudness_measure"})
-            done = await run_ffmpeg(compiler.compile_measure(tl, media), **limits)
+            done = await ffmpeg(compiler.compile_measure(tl, media))
             measured = parse_loudness(done.stderr_tail)
             silent = float(measured["input_i"]) < -70  # also true for "-inf"
             loudness = "" if silent else compiler.loudnorm(tl, measured)
 
     await emit({"type": "stage", "stage": "render"})
-    parts = compiler.split(tl, PART_SECONDS)
+    parts = compiler.split(tl, part_seconds)
     done_s, speeds = [0.0] * len(parts), [0.0] * len(parts)
 
     def progress(i: int):
@@ -65,17 +72,16 @@ async def render_timeline(tl: Timeline, asset_root: Path, work: Path, emit: Emit
         return report
 
     if len(parts) == 1:
-        await run_ffmpeg(compiler.compile_render(tl, media, "out.mp4", loudness=loudness, captions=bool(subtitles)),
-                         on_progress=progress(0), **limits)
+        await ffmpeg(compiler.compile_render(tl, media, "out.mp4", loudness=loudness, captions=bool(subtitles)), progress(0))
         return work / "out.mp4"
 
     names = [f"part{i}.mp4" for i in range(len(parts))]
     (work / "parts.txt").write_text("".join(f"file {name}\n" for name in names), encoding="utf-8", newline="\n")
     await _together(PROCESSES, [
-        run_ffmpeg(compiler.compile_sound(tl, media, "sound.mp4", loudness=loudness), **limits),
-        *[run_ffmpeg(compiler.compile_part(tl, media, part, name, captions=bool(subtitles), threads=PART_THREADS),
-                     on_progress=progress(i), **limits) for i, (part, name) in enumerate(zip(parts, names))]])
-    await run_ffmpeg(compiler.compile_join(tl, "parts.txt", "sound.mp4", "out.mp4"), **limits)
+        ffmpeg(compiler.compile_sound(tl, media, "sound.mp4", loudness=loudness)),
+        *[ffmpeg(compiler.compile_part(tl, media, part, name, captions=bool(subtitles), threads=PART_THREADS), progress(i))
+          for i, (part, name) in enumerate(zip(parts, names))]])
+    await ffmpeg(compiler.compile_join(tl, "parts.txt", "sound.mp4", "out.mp4"))
     return work / "out.mp4"
 
 

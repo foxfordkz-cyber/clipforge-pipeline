@@ -89,7 +89,7 @@ Common fields: `id`, exactly one of `duration` (s) or `duration_beats`, `fit` (`
 
 | `type` | Extra fields | Compiles to |
 |---|---|---|
-| `image` | `src`, `motion: KenBurns \| null` (default: gentle 1.00→1.12 zoom) | `motion` set: single-frame input → fit at N× → `zoompan`. `motion: null`: `-loop 1 -framerate fps -t d` |
+| `image` | `src`, `motion: KenBurns \| null` (default: gentle 1.00→1.12 zoom) | `motion` set: single-frame input → fit at N× → `zoompan`. `motion: null`: single-frame input → fit → held with `tpad` |
 | `video` | `src`, `trim_in`, `speed` (0.25..4), `loop_if_short` (default true) | `-ss trim_in [-stream_loop -1] -i` → `setpts=(PTS-STARTPTS)/speed,fps` → fit. `loop_if_short:false` freezes the last frame with `tpad=stop_mode=clone` |
 | `color` | `color` | `color=` source |
 
@@ -175,6 +175,7 @@ scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[s_k]
 
 * `trim=end_frame=D_k` makes the frame count exact, so offsets computed in 5.3 are exact.
 * `settb=AVTB` gives every scene the same timebase. Without it, `xfade` fails with a timebase mismatch when a PNG scene meets an MP4 scene.
+* A picture is converted once, before it moves (5.2), so its chain ends after `setpts`.
 * `scale=out_color_matrix=bt709` matters: converting RGB images to YUV uses the BT.601 matrix by default, while the file is tagged BT.709, which shifts colours (reds go orange). Video sources keep their own matrix because `in_color_matrix` defaults to `auto`.
 
 Fit modes (`S` = supersample factor for Ken Burns scenes, else 1):
@@ -190,7 +191,7 @@ blur_pad : split=2[bg][fg];
            [bgb][fgs]overlay=(W-w)/2:(H-h)/2,setsar=1
 ```
 
-Then `fx`, in this order: `eq=brightness=B:contrast=C:saturation=S:gamma=G` → `vignette=angle=A` → `noise=alls=N:allf=t`. Grain comes last so it is not blurred or graded.
+Then `fx`, in this order: `eq=brightness=B:contrast=C:saturation=S:gamma=G` → `vignette=angle=A` → `noise=alls=N:allf=t`. Grain comes last so it is not blurred or graded. The grade of a picture is applied to the still picture, before it moves.
 
 Video scenes: `-ss <trim_in>` before `-i` (fast and, because the output is re-encoded, frame-accurate), `setpts=(PTS-STARTPTS)/speed`, then `fps=F` (drops or duplicates frames to reach the constant rate), then fit. `loop_if_short: true` adds `-stream_loop -1` to the input; `false` adds `tpad=stop_mode=clone:stop_duration=d_k`.
 
@@ -200,7 +201,16 @@ Video scenes: `-ss <trim_in>` before `-i` (fast and, because the output is re-en
 
 **The fix: upscale first.** Fit the image to `S·W × S·H` (S = 4 by default), then `zoompan` down to `W×H`. The rounding step becomes `1/S` of an output pixel. With S = 4 that is a quarter of a pixel.
 
-Each doubling of S halves the step. How much shaking is left has not been measured with this compiler. S = 4 costs one 4320x7680 frame (≈ 50 MB in yuv420p, ≈ 100 MB in RGB) per scene, and it is computed once: an image input is a single frame, so the upscale runs once and `zoompan` emits `D + 1` frames from it (one is trimmed; see the notes below). Use S = 8 only for tiny sources or very slow pushes. Memory grows with S².
+Each doubling of S halves the step. How much shaking is left has not been measured with this compiler. S = 4 costs one 4320x7680 frame (≈ 50 MB in yuv420p) per scene, and it is computed once: an image input is a single frame, so the upscale runs once and `zoompan` emits `D + 1` frames from it (one is trimmed; see the notes below). Use S = 8 only for tiny sources or very slow pushes. Memory grows with S².
+
+**Prepare the still picture, not the frames.** The picture is fitted, graded and converted to `yuv420p` in BT.709 once, and `zoompan` makes finished frames from it:
+
+```
+[k:v]scale=…:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=…,setsar=1,format=yuv420p,zoompan=…           (cover, no grade)
+[k:v]<fit>,eq=…,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,zoompan=…                                (everything else)
+```
+
+Without `format=yuv420p` in front of it, `zoompan` works on every colour sample of the upscaled picture, and each frame is converted afterwards. FFmpeg then picks `yuv444p` or, when no effect follows, planar RGB, which is slower still. BENCHMARK_PLAN.md has the timings. A picture with `motion: null` is prepared the same way and then held with `tpad=stop_mode=clone:stop=D_k`; it is no longer decoded and scaled again for every frame.
 
 **Image input must be a single frame.** Do **not** use `-loop 1` with `zoompan`: `d` is "for how many frames the effect will last for single input image" (FFmpeg docs), so a looped input produces `D` frames per input frame.
 
@@ -223,7 +233,7 @@ y  = clamp(cy·ih − (ih/zoom)/2, 0, ih − ih/zoom)
 The filter as the compiler emits it (scene of 8 s at 30 fps, `D = 240`, zoom 1.00→1.12, focus drifting up, ease_in_out, S = 4):
 
 ```
-[2:v]scale=4320:7680:force_original_aspect_ratio=increase:flags=lanczos,crop=4320:7680,setsar=1[s2f];
+[2:v]scale=4320:7680:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=4320:7680,setsar=1,format=yuv420p[s2f];
 [s2f]zoompan=z='1+(0.12)*((1-cos(PI*(on/239)))/2)'
             :x='max(0,min(iw-iw/zoom,(0.5+(0)*((1-cos(PI*(on/239)))/2))*iw-iw/zoom/2))'
             :y='max(0,min(ih-ih/zoom,(0.5+(-0.1)*((1-cos(PI*(on/239)))/2))*ih-ih/zoom/2))'
@@ -483,8 +493,8 @@ Do not use a `-bookworm` base: Debian 12's `ffmpeg` package is 5.1. Debian 13 (t
 `educational_explainer.json` compiles to this graph (abridged only where two scenes are identical in form; inputs 0-3 are images, 4 is the voiceover, 5 is the looped music bed):
 
 ```
-[0:v]scale=4320:7680:force_original_aspect_ratio=increase:flags=lanczos,crop=4320:7680,setsar=1,zoompan=z='1+(0.1)*(1-pow(1-(on/95),2))':x='max(0,min(iw-iw/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*iw-iw/zoom/2))':y='max(0,min(ih-ih/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*ih-ih/zoom/2))':d=97:s=1080x1920:fps=30,setsar=1,eq=brightness=0:contrast=1.04:saturation=1.05:gamma=1,fps=30,trim=end_frame=96,settb=AVTB,setpts=PTS-STARTPTS,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[s0];
-[1:v]scale=4320:7680:force_original_aspect_ratio=increase:flags=lanczos,crop=4320:7680,setsar=1,zoompan=z='1.08+(0)*(on/239)':x='max(0,min(iw-iw/zoom,(0.38+(0.24)*(on/239))*iw-iw/zoom/2))':y='max(0,min(ih-ih/zoom,(0.5+(0)*(on/239))*ih-ih/zoom/2))':d=241:s=1080x1920:fps=30,setsar=1,eq=brightness=0:contrast=1.04:saturation=1.05:gamma=1,fps=30,trim=end_frame=240,settb=AVTB,setpts=PTS-STARTPTS,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[s1];
+[0:v]scale=4320:7680:force_original_aspect_ratio=increase:flags=lanczos,crop=4320:7680,setsar=1,eq=brightness=0:contrast=1.04:saturation=1.05:gamma=1,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,zoompan=z='1+(0.1)*(1-pow(1-(on/95),2))':x='max(0,min(iw-iw/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*iw-iw/zoom/2))':y='max(0,min(ih-ih/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*ih-ih/zoom/2))':d=97:s=1080x1920:fps=30,setsar=1,fps=30,trim=end_frame=96,settb=AVTB,setpts=PTS-STARTPTS[s0];
+[1:v]scale=4320:7680:force_original_aspect_ratio=increase:flags=lanczos,crop=4320:7680,setsar=1,eq=brightness=0:contrast=1.04:saturation=1.05:gamma=1,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,zoompan=z='1.08+(0)*(on/239)':x='max(0,min(iw-iw/zoom,(0.38+(0.24)*(on/239))*iw-iw/zoom/2))':y='max(0,min(ih-ih/zoom,(0.5+(0)*(on/239))*ih-ih/zoom/2))':d=241:s=1080x1920:fps=30,setsar=1,fps=30,trim=end_frame=240,settb=AVTB,setpts=PTS-STARTPTS[s1];
 … [s2], [s3] same form …
 color=c=0x101828:s=1080x1920:r=30:d=4.033333,fps=30,trim=end_frame=120,settb=AVTB,setpts=PTS-STARTPTS,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[s4];
 [s0][s1]xfade=transition=slideleft:duration=0.4:offset=2.8[x0];

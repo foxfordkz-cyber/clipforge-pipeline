@@ -113,13 +113,13 @@ def ffmpeg_memory(root: int) -> int:
     return sum(size for pid, size in sizes.items() if below(pid))
 
 
-def render(timeline: Path, out: Path, source: Path | None = None) -> dict:
+def render(timeline: Path, out: Path, source: Path | None = None, assets: Path = DEMO) -> dict:
     """Run the command as a user would, with the clipforge in `source` or the installed one.
 
     FFmpeg can run as several processes at once, so their memory is added up ten times a second. wait4() knows the
     exact peak, but only of the largest single process; it is used when it is higher than all samples.
     """
-    command = [sys.executable, "-m", "clipforge.cli", "render", str(timeline), "-o", str(out), "--assets", str(DEMO)]
+    command = [sys.executable, "-m", "clipforge.cli", "render", str(timeline), "-o", str(out), "--assets", str(assets)]
     env = os.environ | ({"PYTHONPATH": str(source)} if source else {})
     start = time.perf_counter()
     process = subprocess.Popen(command, stdout=subprocess.DEVNULL, env=env)
@@ -191,12 +191,15 @@ def spread(values: list[float], digits: int) -> str:
     return f"{median(values):.{digits}f} ({min(values):.{digits}f}–{max(values):.{digits}f})"
 
 
+def headline(env: dict) -> str:
+    return (f"{env['date']}, commit `{env['commit'][:7]}`, {env['runner']}, {env['cpus']} × {env['cpu']}, "
+            f"{env['memory_gib']} GiB RAM, FFmpeg {env['ffmpeg']}" + (f", [run]({env['run']})" if env["run"] else "") + ".")
+
+
 def markdown(results: dict) -> str:
-    env, cases = results["environment"], results["cases"]
+    cases = results["cases"]
     lines = [
-        f"{env['date']}, commit `{env['commit'][:7]}`, {env['runner']}, {env['cpus']} × {env['cpu']}, "
-        f"{env['memory_gib']} GiB RAM, FFmpeg {env['ffmpeg']}" + (f", [run]({env['run']})" if env["run"] else "") + ". "
-        f"Median of {len(next(iter(cases.values()))['runs'])} runs, with the lowest and the highest in brackets.",
+        f"{headline(results['environment'])} Median of {len(next(iter(cases.values()))['runs'])} runs, with the lowest and the highest in brackets.",
         "",
         "| Case | Video, s | Scenes | Render time, s | Speed | Loudness pass, s | CPU cores used | Peak memory, MiB | File, MB |",
         "|---|---|---|---|---|---|---|---|---|",
