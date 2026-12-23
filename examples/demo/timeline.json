@@ -164,8 +164,8 @@
     "mode": "active_word",
     "style": {
       "font_family": "DejaVu Sans",
-      "font_size": 70,
-      "max_chars_per_line": 18,
+      "font_size": 64,
+      "max_chars_per_line": 20,
       "max_lines": 2
     },
     "callout_style": {
@@ -182,41 +182,41 @@
           {
             "text": "This",
             "start": 0.5,
-            "end": 0.81
+            "end": 0.82
           },
           {
             "text": "video",
-            "start": 0.85,
-            "end": 1.22
+            "start": 0.86,
+            "end": 1.23
           },
           {
-            "text": "was",
-            "start": 1.26,
-            "end": 1.51
+            "text": "is",
+            "start": 1.27,
+            "end": 1.47
           },
           {
             "text": "made",
-            "start": 1.55,
-            "end": 1.86
+            "start": 1.51,
+            "end": 1.83
           },
           {
             "text": "from",
-            "start": 1.9,
-            "end": 2.21
+            "start": 1.87,
+            "end": 2.19
           },
           {
             "text": "one",
-            "start": 2.25,
-            "end": 2.5
+            "start": 2.23,
+            "end": 2.49
           },
           {
             "text": "JSON",
-            "start": 2.54,
-            "end": 2.85
+            "start": 2.53,
+            "end": 2.84
           },
           {
             "text": "file.",
-            "start": 2.89,
+            "start": 2.88,
             "end": 3.26
           }
         ]
@@ -228,36 +228,31 @@
           {
             "text": "FFmpeg",
             "start": 3.9,
-            "end": 4.34
+            "end": 4.39
           },
           {
             "text": "made",
-            "start": 4.38,
-            "end": 4.69
+            "start": 4.43,
+            "end": 4.79
           },
           {
             "text": "the",
-            "start": 4.73,
-            "end": 4.99
+            "start": 4.83,
+            "end": 5.13
           },
           {
             "text": "pictures",
-            "start": 5.03,
-            "end": 5.59
+            "start": 5.17,
+            "end": 5.79
           },
           {
             "text": "and",
-            "start": 5.63,
-            "end": 5.89
-          },
-          {
-            "text": "the",
-            "start": 5.93,
-            "end": 6.18
+            "start": 5.83,
+            "end": 6.13
           },
           {
             "text": "sound.",
-            "start": 6.22,
+            "start": 6.17,
             "end": 6.66
           }
         ]
@@ -320,6 +315,7 @@
     "name": "demo",
     "crf": 20,
     "preset": "medium",
+    "max_bitrate_kbps": 8000,
     "level": "4.1"
   }
 }

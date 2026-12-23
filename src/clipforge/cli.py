@@ -6,6 +6,7 @@ import asyncio
 import json
 import math
 import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -74,9 +75,12 @@ def render(path: Path, output: Path, assets: Path | None) -> int:
             # No time limit: a person can stop this with Ctrl+C. The stall watchdog still applies.
             done = asyncio.run(render_timeline(tl, assets or path.absolute().parent, Path(work), show, math.inf))
             shutil.move(done, output)
-        except (RenderError, FFmpegError, OSError) as e:
+        except (RenderError, FFmpegError, OSError, subprocess.SubprocessError) as e:
             print(f"\nerror: {e}", file=sys.stderr)
             return 1
+        except KeyboardInterrupt:
+            print("\nstopped", file=sys.stderr)
+            return 130
     total, fps = tl.total_duration(), tl.canvas.fps
     print(f"{output}: {tl.canvas.width}x{tl.canvas.height}, {total:.3f} s at {fps} fps")
     return 0

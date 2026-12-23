@@ -138,7 +138,7 @@ def test_short_clip_can_freeze_and_a_clip_can_be_trimmed_and_sped_up(tmp_path):
 @needs_ffmpeg
 def test_every_transition_name_is_known_to_ffmpeg(tmp_path):
     names = [*XFADE_TRANSITIONS, "cut"]
-    scenes = [color(f"s{i}", 0.4, RED if i % 2 else BLUE) for i in range(len(names) + 1)]
+    scenes = [color(f"s{i}", 0.6, RED if i % 2 else BLUE) for i in range(len(names) + 1)]
     tl = timeline(scenes, transitions=[
         {"from_scene": f"s{i}", "to_scene": f"s{i + 1}", "type": name, "duration": 0 if name == "cut" else 0.2}
         for i, name in enumerate(names)])

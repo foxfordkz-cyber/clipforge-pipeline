@@ -31,11 +31,18 @@ class Progress:
 
 
 async def _kill_group(proc: asyncio.subprocess.Process, grace: float) -> None:
-    """SIGTERM the whole process group, then SIGKILL after `grace` seconds. Windows: end the process at once."""
+    """SIGTERM the whole process group, then SIGKILL after `grace` seconds. Windows: end the process tree at once."""
     if proc.returncode is not None:
         return
-    if os.name == "nt":  # no process groups or SIGTERM, and FFmpeg starts no children
-        proc.kill()
+    if os.name == "nt":
+        # `ffmpeg` can be a small launcher that starts the real one (Chocolatey installs it so), and
+        # proc.kill() would end only the launcher.
+        taskkill = await asyncio.create_subprocess_exec(
+            "taskkill", "/F", "/T", "/PID", str(proc.pid),
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        await taskkill.wait()
+        if proc.returncode is None and taskkill.returncode != 0:
+            proc.kill()
         await proc.wait()
         return
     try:

@@ -15,8 +15,8 @@ PAD = "+".join(f"0.05*sin(2*PI*{f}*t)*(1+0.3*sin(2*PI*{wobble}*t))"
                for f, wobble in ((110, 0.13), (164.81, 0.17), (220, 0.11), (261.63, 0.19)))
 SOURCES = {
     "fractal.png": ["-f", "lavfi", "-i", "mandelbrot=s=1620x2880:start_scale=0.012:maxiter=2000", "-frames:v", "1"],
-    "cells.png": ["-f", "lavfi", "-i", "cellauto=s=180x320:rule=30:random_seed=7,format=gray,format=rgb24,"
-                  "lutrgb=r='24+val*0.80':g='28+val*0.50':b='64+val*0.20',scale=1080:1920:flags=neighbor",
+    "cells.png": ["-f", "lavfi", "-i", "cellauto=s=54x96:rule=30:random_seed=7,format=gray,format=rgb24,"
+                  "lutrgb=r='16+val*0.10':g='24+val*0.38':b='48+val*0.42',scale=1080:1920:flags=neighbor",
                   "-frames:v", "1"],
     "zoom.mp4": ["-f", "lavfi", "-i", "mandelbrot=s=1280x720:r=30:start_scale=2.5:end_scale=0.02:end_pts=150",
                  "-t", "4", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p"],
