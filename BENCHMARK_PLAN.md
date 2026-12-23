@@ -1,11 +1,11 @@
 # clipforge-pipeline — Benchmark Plan
 
-Status: plan v1.0 with a working harness (Appendix A) and pilot numbers (§8) · Companion docs: `TIMELINE_SPEC.md`, `WORKER_ARCHITECTURE.md`
+Status: plan. The harness (Appendix A) imports the timeline compiler, which is not in this repository, so it cannot run yet · Companion docs: `TIMELINE_SPEC.md`, `WORKER_ARCHITECTURE.md`
 
 This plan defines a reproducible benchmark for rendering 1080×1920 vertical timelines of 15 s, 30 s and 60 s
 inside Docker, measuring **render time, peak RAM, CPU usage and output bitrate**. The harness in Appendix A
-was run in this environment; the Docker wrapper in §5 was not, because no Docker daemon was available here
-(the pilot in §8 ran on the bare 4-vCPU VM).
+was run once while drafting, with a draft compiler that was not kept. That run is recorded in §8 and cannot be
+reproduced from this repository. The image and the Docker commands in §5 do not exist yet.
 
 ---
 
@@ -130,7 +130,7 @@ the wrong thing.
 ### 5.2 Single container, whole matrix (default)
 
 ```bash
-IMG=ghcr.io/clipforge-pipeline/clipforge@sha256:<digest>
+IMG=<image>@sha256:<digest>      # no image is published yet
 docker run --rm \
   --cpus 4 --cpuset-cpus 0-3 --memory 8g --memory-swap 8g \
   --network none \
@@ -207,12 +207,12 @@ Shared CI runners are noisy; run the speed gate only on a dedicated runner, and 
 
 ---
 
-## 8. Pilot results (this environment, not in Docker)
+## 8. Pilot results from drafting (not reproducible from this repository)
 
 One repeat per cell, no warm-up, `--loudness-check`, run on the bare VM (no Docker daemon was available):
-Intel Xeon @ 2.10 GHz, 4 vCPU, 15 GB RAM, FFmpeg 6.1.1 (Ubuntu build), Python 3.13, kernel 6.18. Treat the
-numbers as a first sizing estimate and a proof that the harness works, not as a baseline: a baseline needs
-5 repeats inside the pinned image (§4, §5).
+Intel Xeon @ 2.10 GHz, 4 vCPU, 15 GB RAM, FFmpeg 6.1.1 (Ubuntu build), Python 3.13, kernel 6.18. The
+compiler that produced them was not kept, so treat the numbers as notes that guided the design. They have to be
+measured again, with 5 repeats inside the pinned image (§4, §5), before anyone relies on them.
 
 | Profile | T (s) | Wall (s) | Wall per content s | Realtime factor | CPU (s) | Avg cores | CPU util | Peak RSS (MiB) | Bitrate (Mb/s) | Frames | LUFS / TP (dBTP) |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -250,10 +250,10 @@ What the pilot shows:
 
 ---
 
-## Appendix A — `bench/run_bench.py` (tested)
+## Appendix A — `bench/run_bench.py` (cannot run yet)
 
-Becomes `clipforge/bench/__main__.py` in the package. It imports the compiler and models from the package and
-falls back to the flat file names used while drafting the spec.
+Becomes `clipforge/bench/__main__.py` once `clipforge.compiler` exists. It is kept here, and not as a file, because
+both of its import paths need that compiler.
 
 ```python
 #!/usr/bin/env python3

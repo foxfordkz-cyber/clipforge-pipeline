@@ -1,0 +1,200 @@
+import asyncio
+import os
+import subprocess
+
+import pytest
+from conftest import needs_ffmpeg
+
+from clipforge.ffmpeg.runner import run_ffmpeg
+from clipforge.queue.sqlite_queue import SQLiteQueue
+from clipforge.worker.loop import run_one, worker_main
+
+
+@pytest.fixture
+def dirs(tmp_path):
+    return str(tmp_path / "tmp"), str(tmp_path / "out")
+
+
+def states(events):
+    return [e["state"] for _, e in events if e["type"] == "state"]
+
+
+@needs_ffmpeg
+def test_one_render_is_published_and_another_is_cancelled(tmp_path, dirs):
+    tmp, out = dirs
+
+    async def render(payload, work, emit):
+        path, d = os.path.join(work, "out.mp4"), payload["seconds"]
+
+        async def progress(p, fraction):
+            await emit({"type": "progress", "fraction": round(fraction, 4), "out_time_s": p.out_time_s})
+
+        await run_ffmpeg(["-y", *(["-re"] if payload.get("realtime") else []),
+                          "-f", "lavfi", "-i", f"testsrc2=s=1080x1920:r=30:d={d}",
+                          "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", path],
+                         total_seconds=d, on_progress=progress, timeout_s=120)
+        return path
+
+    async def run():
+        q = SQLiteQueue(str(tmp_path / "q.db"), lease_seconds=3)
+        stop = asyncio.Event()
+        worker = asyncio.create_task(worker_main(q, render, tmp, out, concurrency=2, stop=stop))
+        ok = await q.enqueue("ok-key", {"seconds": 3})
+        dup = await q.enqueue("ok-key", {"seconds": 3})
+        assert dup.id == ok.id and not dup.created
+        slow = await q.enqueue("slow-key", {"seconds": 60, "realtime": True})
+        await asyncio.sleep(3)
+        await q.cancel(slow.id)
+        for _ in range(60):
+            a, b = await q.get(ok.id), await q.get(slow.id)
+            if a["state"] == "succeeded" and b["state"] == "cancelled":
+                break
+            await asyncio.sleep(0.5)
+        stop.set()
+        await worker
+        assert a["state"] == "succeeded" and os.path.exists(a["result"]["output"])
+        assert b["state"] == "cancelled"
+        assert states(await q.events_after(ok.id))[-1] == "succeeded"
+        assert states(await q.events_after(slow.id))[-2:] == ["running", "cancelled"]
+        assert any(e["type"] == "progress" for _, e in await q.events_after(ok.id))
+
+    asyncio.run(run())
+    assert os.listdir(tmp) == []
+    assert os.listdir(out) == ["ok-key.mp4"]
+    assert not subprocess.run(["pgrep", "-f", "r=30:d=60"], capture_output=True).stdout
+
+
+async def until(condition, timeout=5.0):
+    async with asyncio.timeout(timeout):
+        while not await condition():
+            await asyncio.sleep(0.01)
+
+
+def expire_first_attempt(q):
+    q._tx(lambda con: con.execute("UPDATE jobs SET lease_expires=0 WHERE state='running' AND attempts=1"))
+
+
+@pytest.mark.parametrize(("max_attempts", "last"), [(1, "failed"), (2, "retrying")])
+def test_failed_render_reports_whether_it_will_be_retried(tmp_path, max_attempts, last):
+    async def render(payload, work, emit):
+        raise RuntimeError("ffmpeg failed")
+
+    async def run():
+        q = SQLiteQueue(str(tmp_path / "q.db"))
+        j = await q.enqueue("k", {}, max_attempts=max_attempts)
+        await run_one(q, render, str(tmp_path), str(tmp_path))
+        events = await q.events_after(j.id)
+        assert states(events)[-1] == last
+        assert "ffmpeg failed" in events[-1][1]["error"]
+
+    asyncio.run(run())
+
+
+def test_worker_keeps_running_after_another_worker_takes_over_its_job(tmp_path, dirs):
+    async def render(payload, work, emit):
+        if payload.get("hang"):
+            await asyncio.Event().wait()
+        path = os.path.join(work, "out.mp4")
+        open(path, "w").close()
+        return path
+
+    async def run():
+        db = str(tmp_path / "q.db")
+        q, other = SQLiteQueue(db, lease_seconds=0.3), SQLiteQueue(db)
+        stop = asyncio.Event()
+        worker = asyncio.create_task(worker_main(q, render, *dirs, idle_sleep=0.02, stop=stop))
+        taken = await q.enqueue("taken", {"hang": True})
+
+        async def running():
+            return (await q.get(taken.id))["state"] == "running"
+
+        async def other_worker_claims_it():
+            expire_first_attempt(q)
+            return await other.claim()
+
+        await until(running)
+        await until(other_worker_claims_it)
+
+        later = await q.enqueue("later", {})
+
+        async def later_is_done():
+            assert not worker.done(), "losing one lease stopped the whole worker"
+            return (await q.get(later.id))["state"] == "succeeded"
+
+        await until(later_is_done)
+        stop.set()
+        await worker
+        assert (await q.get(taken.id))["state"] == "running", "it now belongs to the other worker"
+
+    asyncio.run(run())
+
+
+def test_slot_stops_rendering_when_another_slot_of_the_same_worker_takes_over(tmp_path, dirs):
+    started, cancelled = [], []
+    release = asyncio.Event()
+
+    async def render(payload, work, emit):
+        attempt = work[-1]
+        started.append(attempt)
+        try:
+            await release.wait()
+        except asyncio.CancelledError:
+            cancelled.append(attempt)
+            raise
+        path = os.path.join(work, "out.mp4")
+        open(path, "w").close()
+        return path
+
+    async def run():
+        q = SQLiteQueue(str(tmp_path / "q.db"), lease_seconds=0.3)
+        stop = asyncio.Event()
+        worker = asyncio.create_task(worker_main(q, render, *dirs, concurrency=2, idle_sleep=0.02, stop=stop))
+        j = await q.enqueue("k", {}, max_attempts=2)
+
+        async def second_attempt_started():
+            if started:
+                expire_first_attempt(q)  # repeated, because the first slot's heartbeat may renew it
+            return "2" in started
+
+        await until(second_attempt_started)
+        await asyncio.sleep(0.5)  # more than one heartbeat of the first slot
+        release.set()
+
+        async def done():
+            return (await q.get(j.id))["state"] == "succeeded"
+
+        await until(done)
+        stop.set()
+        await worker
+        assert started == ["1", "2"] and cancelled == ["1"], "the job was rendered twice at the same time"
+
+    asyncio.run(run())
+
+
+def test_shutdown_is_not_swallowed_while_a_cancelled_render_is_being_killed(tmp_path, dirs):
+    async def run():
+        killing = asyncio.Event()
+
+        async def render(payload, work, emit):
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                killing.set()
+                await asyncio.sleep(5)  # like run_ffmpeg waiting out its kill grace
+                raise
+
+        q = SQLiteQueue(str(tmp_path / "q.db"), lease_seconds=0.3)
+        worker = asyncio.create_task(worker_main(q, render, *dirs, idle_sleep=0.02))
+        j = await q.enqueue("k", {})
+
+        async def running():
+            return (await q.get(j.id))["state"] == "running"
+
+        await until(running)
+        await q.cancel(j.id)
+        await asyncio.wait_for(killing.wait(), 5)
+        worker.cancel()
+        done, _ = await asyncio.wait({worker}, timeout=2)
+        assert done and worker.cancelled()
+
+    asyncio.run(run())

@@ -1,13 +1,27 @@
 # clipforge-pipeline — Worker Architecture
 
-Status: design v1.0 · Applies to: `clipforge-pipeline` renderer `>=1.0` · Companion docs: `TIMELINE_SPEC.md`, `BENCHMARK_PLAN.md`
+Status: design, partly implemented (see the table below) · Companion docs: `TIMELINE_SPEC.md`, `BENCHMARK_PLAN.md`
 
-This document decides how render jobs are queued, executed, observed and cleaned up. It defines one
-`QueueBackend` interface with two implementations:
+| Part of this design | In this repository |
+|---|---|
+| SQLite queue, leases, cancel, event log (§5 enforcement, §6 leases, §7.2) | yes, `clipforge.queue.sqlite_queue` |
+| FFmpeg runner: timeouts, stall watchdog, group kill (§9, down to "Exit status") | yes, `clipforge.ffmpeg.runner`, POSIX only |
+| Worker loop: attempt directories, atomic publish, janitor (§8) | yes, `clipforge.worker.loop` |
+| Error classes and growing backoff (§6) | partly: every error except `ValueError` is retried after a fixed 10 s |
+| `QueueBackend` protocol and `make_backend()` (§4) | no: `SQLiteQueue` has the same operations with simpler signatures |
+| `idempotency_key()` (§5) | no: the caller passes the key |
+| HTTP and WebSocket API, `clipforge serve / worker / render`, `CLIPFORGE_*` settings, SIGTERM handling, Docker image, Compose file | no |
+| ARQ/Redis backend (Appendix D) | no: a sketch that has never been run |
+
+The rest of this document describes the whole design in the present tense, including the parts that do
+not exist yet.
+
+It decides how render jobs are queued, executed, observed and cleaned up, with one `QueueBackend`
+interface and two implementations:
 
 | Mode | When | Dependencies | Backend |
 |---|---|---|---|
-| **local** (default) | `pip install clipforge-pipeline && clipforge serve` on a laptop, CI, tests | none beyond the Python stdlib + ffmpeg | SQLite (WAL) file + asyncio, worker runs in the API process or as a second process |
+| **local** (default) | `clipforge serve` on a laptop, CI, tests | none beyond the Python stdlib + ffmpeg | SQLite (WAL) file + asyncio, worker runs in the API process or as a second process |
 | **production** | `docker compose up` | Redis 7+ | ARQ on Redis, N worker containers |
 
 The mode is chosen by one setting:
@@ -16,10 +30,6 @@ The mode is chosen by one setting:
 CLIPFORGE_QUEUE_URL=sqlite:///./.clipforge/queue.db   # default when unset
 CLIPFORGE_QUEUE_URL=redis://redis:6379/0              # docker-compose.yml sets this
 ```
-
-Everything in Appendix A–C (SQLite queue, FFmpeg runner, worker loop) was executed and tested in this
-environment; the test results are in §11. The ARQ adapter in Appendix D is a sketch written against ARQ's
-documented API and was **not** executed here (no Redis server was available).
 
 ---
 
@@ -34,7 +44,7 @@ documented API and was **not** executed here (no Redis server was available).
 | R5 | Bounded resource use | One broken input (an endless stream, a corrupted file, a filtergraph that never terminates) must not pin a worker forever or leave orphan `ffmpeg` processes. |
 | R6 | No garbage | Per-job temp dirs (decoded intermediates, `.ass` files, loudness pass output) are removed on every exit path, including worker crashes. |
 | R7 | Asyncio-native | The API (FastAPI/Starlette WebSocket) and the worker share one async codebase; no thread-per-job model. |
-| R8 | Permissive licensing | The project is MIT/Apache-2.0; hard dependencies should be too. |
+| R8 | Permissive licensing | Hard dependencies should be MIT or Apache-2.0, so that they do not limit how the project can be licensed. |
 
 Render jobs are **few and long** (seconds to minutes each, single-digit jobs/second at most). Queue
 throughput, latency in microseconds, and exotic routing do not matter. Correct cancellation, timeouts
@@ -112,7 +122,7 @@ The `QueueBackend` contract in §4 is written so that this swap changes no calle
 
 **Concurrency default = 1 render per worker.** One render's peak memory grows with the number of scenes
 (the benchmark pilot measured 1.1 GB for 15 s and 2.6–3.0 GB for 60 s timelines), so one render per
-container keeps `mem_limit` predictable. Scale by adding worker containers, each with a CPU and memory
+container keeps `mem_limit` predictable. (The pilot figures here and in §7 and §9 cannot be reproduced yet; see `BENCHMARK_PLAN.md` §8.) Scale by adding worker containers, each with a CPU and memory
 limit (§9). The pilot also showed that Ken Burns-heavy timelines keep only about 2.2 of 4 cores busy, because
 `zoompan` runs on one thread, while clip-based timelines use about 3.4. Two concurrent renders per 4-core
 container may therefore raise throughput for image-heavy workloads; that is untested, and `BENCHMARK_PLAN.md`
@@ -257,9 +267,11 @@ Lease and heartbeat (SQLite mode; ARQ mode uses ARQ's own in-progress key and `j
 
 * `lease_seconds = 60`, heartbeat every `lease/3 = 20 s`.
 * `heartbeat()` returns `False` if the job was cancelled or the lease was taken by another worker; the worker
-  then cancels its render task, which kills FFmpeg (Appendix B).
+  then cancels its render task, which kills FFmpeg (Appendix B), and goes on with other jobs.
+* The `SQLiteQueue` instance is the lease owner. Each worker slot has its own instance, so two slots of one
+  process cannot mistake each other's lease for their own.
 * A worker that dies (OOM-kill, `docker kill`) stops heartbeating; the next `claim()` by any worker moves the job
-  back to `queued` (or to `failed` when `attempts == max_attempts`).
+  back to `queued` (or to `failed` when `attempts == max_attempts`, or to `cancelled` if a cancel was requested).
 
 ---
 
@@ -276,7 +288,7 @@ Every event is a JSON object with a per-job `seq` assigned by the EventBus:
 
 | `type` | Fields | Emitted |
 |---|---|---|
-| `state` | `state` ∈ queued/running/succeeded/failed/cancelled/retrying, `error?`, `output?` | On every transition |
+| `state` | `state` ∈ queued/running/succeeded/failed/cancelled/retrying, `error?`, `output?` | On every transition, in the same transaction as the state change |
 | `stage` | `stage` ∈ `validate`, `probe`, `loudness_measure`, `render`, `finalize` | When a stage starts |
 | `progress` | `stage`, `fraction` (0–1, whole job), `out_time_s`, `total_s`, `speed`, `eta_s` | ≤ 4 per second |
 | `warning` | `code`, `message` (e.g. `optional_audio_missing`, TIMELINE_SPEC §5.4.5) | As they occur |
@@ -330,7 +342,8 @@ proxies that block WebSockets; `Last-Event-ID` carries `seq`.
 
 ## 9. FFmpeg subprocess safeguards
 
-Implemented in Appendix B (`run_ffmpeg`) and tested in §11.
+The rows down to "Exit status" are implemented in Appendix B (`run_ffmpeg`) and tested (§11). The rest belong to the
+container setup and signal handling, which do not exist yet.
 
 | Safeguard | How |
 |---|---|
@@ -348,7 +361,7 @@ Implemented in Appendix B (`run_ffmpeg`) and tested in §11.
 | PID 1 | `init: true` in Compose so zombie processes are reaped and signals are forwarded |
 | Graceful shutdown | `stop_grace_period` ≥ kill grace + 10 s; the worker stops claiming on `SIGTERM`, lets the running job's lease expire, and the job is retried elsewhere |
 
-### 9.1 Docker Compose (production mode)
+### 9.1 Docker Compose (production mode, planned)
 
 ```yaml
 # docker-compose.yml
@@ -391,7 +404,7 @@ volumes: {redis-data: {}, assets: {}, out: {}, tmp: {}}
 memory pressure. The `tmp` volume is per-host and private to workers; `out` must be shared with the API
 (local volume on one host, an object-store upload in `finalize` on many hosts).
 
-### 9.2 Local mode
+### 9.2 Local mode (planned commands)
 
 ```bash
 clipforge serve                # API + one in-process worker coroutine, sqlite:///./.clipforge/queue.db
@@ -421,516 +434,25 @@ filesystem.
 
 ---
 
-## 11. What was tested
+## 11. What is tested
 
-Run in this environment (Python 3.13, SQLite 3.45.1, FFmpeg 6.1.1, 4 vCPU); the test code is in Appendix E:
+CI runs these on Linux with the FFmpeg that Ubuntu ships. The Windows job runs everything that does not need FFmpeg.
 
-| Test | Result |
+| Test file | What it shows |
 |---|---|
-| 300 concurrent `enqueue` calls over 100 distinct keys | Exactly 100 jobs created; every duplicate returned the existing job ID |
-| 8 concurrent async workers draining 100 jobs | Every job claimed exactly once (100 claims, 100 distinct IDs) |
-| Enqueue a key whose job already succeeded | Returned the succeeded job, `created=false` |
-| Lease expiry (lease 2 s, worker "dies") | Job re-queued with `attempts=2`; after the second expiry with `max_attempts=2` it became `failed`; a new enqueue with the same key then created a fresh job |
-| Cancel a running job | Next `heartbeat()` returned `False` |
-| `run_ffmpeg` normal render (4 s lavfi) | Progress callback reached fraction 0.99, `progress=end` seen |
-| Wall-clock timeout 3 s on an endless `-re` source | `FFmpegTimeout` after 3.1 s; `pgrep` found no surviving ffmpeg |
-| Stall watchdog 3 s on a FIFO that never delivers data | `FFmpegTimeout("no progress")` after 5.0 s; process group killed |
-| Task cancellation during a render | ffmpeg gone 0.5 s after `task.cancel()` |
-| Non-existent input | `FFmpegError` with non-zero code and the file name in the stderr tail |
-| End-to-end worker loop (2 slots): one 3 s 1080×1920 render + one 60 s real-time render cancelled after 3 s | First job `succeeded`, output published as `{key}.mp4`; second `cancelled` with events `running → cancelled`; no temp dirs left; no ffmpeg left |
+| `tests/test_queue.py` | 300 concurrent `enqueue` calls over 100 keys create exactly 100 jobs, and 8 concurrent workers claim each once. A succeeded key returns the existing job. An expired lease re-queues the job until its attempts run out, and the key can then be used again. A cancelled job ends as `cancelled` even if its worker dies or its render fails first. Every state change leaves an event. |
+| `tests/test_runner.py` | Progress reaches the end. The wall-clock timeout, the stall watchdog (on a FIFO that never delivers data) and task cancellation each leave no FFmpeg process behind. A failure carries the end of stderr. |
+| `tests/test_worker.py` | With 2 slots, one 1080x1920 test pattern is rendered and published and one is cancelled, and no temp directory or FFmpeg process is left. A final failure is reported as `failed`, not `retrying`. A worker that loses a lease stops that render and goes on with other jobs. Shutdown works while a cancelled render is being killed. |
 
-Not tested here: the ARQ adapter (Appendix D) and anything that needs a running Redis or Docker daemon.
+Not tested: a real timeline (there is no compiler), the ARQ adapter (Appendix D), and anything that needs Redis or Docker.
 
 ---
 
-## Appendix A — `clipforge/queue/sqlite_queue.py` (tested)
-
-```python
-"""Zero-dependency SQLite job queue (reference implementation for WORKER_ARCHITECTURE.md)."""
-from __future__ import annotations
-
-import asyncio
-import json
-import os
-import socket
-import sqlite3
-import time
-import uuid
-from dataclasses import dataclass
-from typing import Any, Optional
-
-SCHEMA = """
-PRAGMA journal_mode=WAL;
-PRAGMA synchronous=NORMAL;
-CREATE TABLE IF NOT EXISTS jobs (
-    id              TEXT PRIMARY KEY,
-    idempotency_key TEXT NOT NULL,
-    state           TEXT NOT NULL CHECK (state IN ('queued','running','succeeded','failed','cancelled')),
-    payload         TEXT NOT NULL,
-    priority        INTEGER NOT NULL DEFAULT 0,
-    attempts        INTEGER NOT NULL DEFAULT 0,
-    max_attempts    INTEGER NOT NULL DEFAULT 3,
-    run_after       REAL NOT NULL,
-    lease_owner     TEXT,
-    lease_expires   REAL,
-    cancel_requested INTEGER NOT NULL DEFAULT 0,
-    result          TEXT,
-    error           TEXT,
-    created_at      REAL NOT NULL,
-    updated_at      REAL NOT NULL
-);
--- one live-or-successful job per key; failed/cancelled jobs do not block a new attempt
-CREATE UNIQUE INDEX IF NOT EXISTS jobs_idem_live
-    ON jobs(idempotency_key) WHERE state IN ('queued','running','succeeded');
-CREATE INDEX IF NOT EXISTS jobs_ready ON jobs(state, priority DESC, run_after, created_at);
-CREATE TABLE IF NOT EXISTS job_events (
-    job_id TEXT NOT NULL, seq INTEGER NOT NULL, event TEXT NOT NULL, ts REAL NOT NULL,
-    PRIMARY KEY (job_id, seq)
-);
-"""
-
-
-@dataclass
-class Job:
-    id: str
-    idempotency_key: str
-    state: str
-    payload: dict
-    attempts: int
-    created: bool = False  # True if this enqueue created it
-
-
-class SQLiteQueue:
-    def __init__(self, path: str, lease_seconds: float = 60.0):
-        self.path, self.lease_seconds = path, lease_seconds
-        self.owner = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:6]}"
-        con = self._connect()
-        con.executescript(SCHEMA)
-        con.close()
-
-    def _connect(self) -> sqlite3.Connection:
-        # isolation_level=None: we issue BEGIN IMMEDIATE ourselves (takes the write lock up front,
-        # so two claimers can never read the same 'queued' row and both update it).
-        con = sqlite3.connect(self.path, timeout=30, isolation_level=None, check_same_thread=False)
-        con.execute("PRAGMA busy_timeout=30000")
-        return con
-
-    def _tx(self, fn):
-        con = self._connect()
-        try:
-            con.execute("BEGIN IMMEDIATE")
-            out = fn(con)
-            con.execute("COMMIT")
-            return out
-        except BaseException:
-            con.execute("ROLLBACK")
-            raise
-        finally:
-            con.close()
-
-    # ---------------- producer side ----------------
-    def _enqueue(self, key: str, payload: dict, max_attempts: int, priority: int) -> Job:
-        now = time.time()
-        jid = uuid.uuid4().hex
-
-        def fn(con):
-            row = con.execute(
-                "INSERT INTO jobs (id, idempotency_key, state, payload, priority, max_attempts, run_after,"
-                " created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)"
-                " ON CONFLICT(idempotency_key) WHERE state IN ('queued','running','succeeded') DO NOTHING"
-                " RETURNING id",
-                (jid, key, "queued", json.dumps(payload), priority, max_attempts, now, now, now),
-            ).fetchone()
-            if row:
-                return Job(jid, key, "queued", payload, 0, created=True)
-            r = con.execute(
-                "SELECT id, state, payload, attempts FROM jobs WHERE idempotency_key=? "
-                "AND state IN ('queued','running','succeeded')", (key,)).fetchone()
-            return Job(r[0], key, r[1], json.loads(r[2]), r[3], created=False)
-
-        return self._tx(fn)
-
-    async def enqueue(self, key: str, payload: dict, max_attempts: int = 3, priority: int = 0) -> Job:
-        return await asyncio.to_thread(self._enqueue, key, payload, max_attempts, priority)
-
-    # ---------------- worker side ----------------
-    def _claim(self) -> Optional[Job]:
-        now = time.time()
-
-        def fn(con):
-            # 1) recover expired leases (crashed worker) -> back to queue, or fail if out of attempts
-            con.execute(
-                "UPDATE jobs SET state = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,"
-                " error = CASE WHEN attempts >= max_attempts THEN 'lease expired (worker lost)' ELSE error END,"
-                " lease_owner=NULL, lease_expires=NULL, updated_at=? "
-                "WHERE state='running' AND lease_expires < ?", (now, now))
-            # 2) claim one ready job atomically
-            r = con.execute(
-                "UPDATE jobs SET state='running', attempts=attempts+1, lease_owner=?, lease_expires=?, updated_at=? "
-                "WHERE id = (SELECT id FROM jobs WHERE state='queued' AND run_after <= ? AND cancel_requested=0 "
-                "            ORDER BY priority DESC, created_at LIMIT 1) "
-                "RETURNING id, idempotency_key, payload, attempts",
-                (self.owner, now + self.lease_seconds, now, now)).fetchone()
-            return Job(r[0], r[1], "running", json.loads(r[2]), r[3]) if r else None
-
-        return self._tx(fn)
-
-    async def claim(self) -> Optional[Job]:
-        return await asyncio.to_thread(self._claim)
-
-    def _heartbeat(self, job_id: str) -> bool:
-        """Extend the lease. Returns False if we lost the job or cancellation was requested."""
-        now = time.time()
-
-        def fn(con):
-            r = con.execute(
-                "UPDATE jobs SET lease_expires=?, updated_at=? WHERE id=? AND lease_owner=? AND state='running' "
-                "RETURNING cancel_requested", (now + self.lease_seconds, now, job_id, self.owner)).fetchone()
-            return bool(r) and r[0] == 0
-
-        return self._tx(fn)
-
-    async def heartbeat(self, job_id: str) -> bool:
-        return await asyncio.to_thread(self._heartbeat, job_id)
-
-    def _finish(self, job_id: str, state: str, result: Any = None, error: str | None = None,
-                retry_in: float | None = None) -> None:
-        now = time.time()
-
-        def fn(con):
-            if retry_in is not None:
-                con.execute(
-                    "UPDATE jobs SET state = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,"
-                    " run_after=?, error=?, lease_owner=NULL, lease_expires=NULL, updated_at=? "
-                    "WHERE id=? AND lease_owner=?", (now + retry_in, error, now, job_id, self.owner))
-            else:
-                con.execute(
-                    "UPDATE jobs SET state=?, result=?, error=?, lease_owner=NULL, lease_expires=NULL, updated_at=? "
-                    "WHERE id=? AND lease_owner=?",
-                    (state, json.dumps(result) if result is not None else None, error, now, job_id, self.owner))
-
-        self._tx(fn)
-
-    async def finish(self, job_id: str, state: str, **kw) -> None:
-        await asyncio.to_thread(self._finish, job_id, state, **kw)
-
-    def _cancel(self, job_id: str) -> str:
-        now = time.time()
-
-        def fn(con):
-            con.execute("UPDATE jobs SET state='cancelled', updated_at=? WHERE id=? AND state='queued'", (now, job_id))
-            con.execute("UPDATE jobs SET cancel_requested=1, updated_at=? WHERE id=? AND state='running'", (now, job_id))
-            return con.execute("SELECT state FROM jobs WHERE id=?", (job_id,)).fetchone()[0]
-
-        return self._tx(fn)
-
-    async def cancel(self, job_id: str) -> str:
-        return await asyncio.to_thread(self._cancel, job_id)
-
-    def _append_event(self, job_id: str, event: dict) -> int:
-        def fn(con):
-            seq = con.execute("SELECT COALESCE(MAX(seq),0)+1 FROM job_events WHERE job_id=?", (job_id,)).fetchone()[0]
-            con.execute("INSERT INTO job_events VALUES (?,?,?,?)", (job_id, seq, json.dumps(event), time.time()))
-            return seq
-
-        return self._tx(fn)
-
-    async def append_event(self, job_id: str, event: dict) -> int:
-        return await asyncio.to_thread(self._append_event, job_id, event)
-
-    # ---------------- readers (API / WebSocket) ----------------
-    def _get(self, job_id: str) -> Optional[dict]:
-        con = self._connect()
-        try:
-            r = con.execute("SELECT id, idempotency_key, state, attempts, max_attempts, cancel_requested, result, error,"
-                            " created_at, updated_at FROM jobs WHERE id=?", (job_id,)).fetchone()
-        finally:
-            con.close()
-        if not r:
-            return None
-        keys = ("id", "idempotency_key", "state", "attempts", "max_attempts", "cancel_requested", "result", "error",
-                "created_at", "updated_at")
-        d = dict(zip(keys, r))
-        d["result"] = json.loads(d["result"]) if d["result"] else None
-        return d
-
-    async def get(self, job_id: str) -> Optional[dict]:
-        return await asyncio.to_thread(self._get, job_id)
-
-    def _events_after(self, job_id: str, after_seq: int, limit: int = 500) -> list[tuple[int, dict]]:
-        con = self._connect()
-        try:
-            rows = con.execute("SELECT seq, event FROM job_events WHERE job_id=? AND seq>? ORDER BY seq LIMIT ?",
-                               (job_id, after_seq, limit)).fetchall()
-        finally:
-            con.close()
-        return [(s, json.loads(e)) for s, e in rows]
-
-    async def events_after(self, job_id: str, after_seq: int = 0) -> list[tuple[int, dict]]:
-        return await asyncio.to_thread(self._events_after, job_id, after_seq)
-
-    def _prune(self, older_than_s: float) -> int:
-        cutoff = time.time() - older_than_s
-
-        def fn(con):
-            con.execute("DELETE FROM job_events WHERE job_id IN (SELECT id FROM jobs WHERE state IN "
-                        "('succeeded','failed','cancelled') AND updated_at < ?)", (cutoff,))
-            return con.execute("DELETE FROM jobs WHERE state IN ('failed','cancelled') AND updated_at < ?",
-                               (cutoff,)).rowcount
-
-        return self._tx(fn)
-```
-
-## Appendix B — `clipforge/ffmpeg/runner.py` (tested)
-
-```python
-"""FFmpeg subprocess with progress parsing, wall-clock timeout, stall watchdog and group kill."""
-from __future__ import annotations
-
-import asyncio
-import collections
-import os
-import signal
-import time
-from dataclasses import dataclass, field
-from typing import Awaitable, Callable, Optional
-
-
-class FFmpegError(RuntimeError):
-    def __init__(self, msg: str, returncode: int | None, stderr_tail: str):
-        super().__init__(f"{msg} (rc={returncode})\n{stderr_tail}")
-        self.returncode, self.stderr_tail = returncode, stderr_tail
-
-
-class FFmpegTimeout(FFmpegError):
-    pass
-
-
-@dataclass
-class Progress:
-    out_time_s: float = 0.0
-    frame: int = 0
-    speed: Optional[float] = None
-    done: bool = False
-    raw: dict = field(default_factory=dict)
-
-
-async def _kill_group(proc: asyncio.subprocess.Process, grace: float) -> None:
-    """SIGTERM the whole process group, then SIGKILL after `grace` seconds."""
-    if proc.returncode is not None:
-        return
-    try:
-        pgid = os.getpgid(proc.pid)
-    except ProcessLookupError:
-        return
-    for sig, wait in ((signal.SIGTERM, grace), (signal.SIGKILL, 5.0)):
-        try:
-            os.killpg(pgid, sig)
-        except ProcessLookupError:
-            return
-        try:
-            await asyncio.wait_for(proc.wait(), wait)
-            return
-        except asyncio.TimeoutError:
-            continue
-
-
-async def run_ffmpeg(
-    args: list[str],
-    *,
-    total_seconds: float,
-    on_progress: Callable[[Progress, float], Awaitable[None]] | None = None,
-    timeout_s: float,
-    stall_timeout_s: float = 60.0,
-    kill_grace_s: float = 5.0,
-    cwd: str | None = None,
-    stderr_lines: int = 200,
-) -> Progress:
-    """Run `ffmpeg <args>`; args must not contain -progress/-nostats/-nostdin (added here)."""
-    cmd = ["ffmpeg", "-hide_banner", "-nostdin", "-nostats", "-progress", "pipe:1", *args]
-    proc = await asyncio.create_subprocess_exec(
-        *cmd,
-        stdin=asyncio.subprocess.DEVNULL,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-        cwd=cwd,
-        start_new_session=True,  # own process group -> killpg reaches every child
-    )
-    tail: collections.deque[str] = collections.deque(maxlen=stderr_lines)
-    prog = Progress()
-    last_advance = time.monotonic()
-
-    async def read_stderr():
-        assert proc.stderr
-        async for line in proc.stderr:
-            tail.append(line.decode("utf-8", "replace").rstrip())
-
-    async def read_progress():
-        nonlocal last_advance
-        assert proc.stdout
-        block: dict[str, str] = {}
-        async for raw in proc.stdout:
-            k, _, v = raw.decode("utf-8", "replace").strip().partition("=")
-            block[k] = v
-            if k != "progress":
-                continue
-            t_us = block.get("out_time_us") or block.get("out_time_ms")  # both are microseconds
-            t = int(t_us) / 1e6 if t_us and t_us.lstrip("-").isdigit() else prog.out_time_s
-            if t > prog.out_time_s or v == "end":
-                last_advance = time.monotonic()
-            prog.out_time_s = max(prog.out_time_s, t)
-            prog.frame = int(block.get("frame", prog.frame) or 0)
-            sp = block.get("speed", "").rstrip("x")
-            prog.speed = float(sp) if sp.replace(".", "", 1).isdigit() else prog.speed
-            prog.done, prog.raw = v == "end", dict(block)
-            if on_progress:
-                await on_progress(prog, min(1.0, prog.out_time_s / total_seconds) if total_seconds else 0.0)
-            block = {}
-
-    async def watchdog():
-        start = time.monotonic()
-        while True:
-            await asyncio.sleep(1.0)
-            now = time.monotonic()
-            if now - start > timeout_s:
-                raise FFmpegTimeout(f"ffmpeg exceeded {timeout_s:.0f}s wall clock", None, "\n".join(tail))
-            if now - last_advance > stall_timeout_s:
-                raise FFmpegTimeout(f"ffmpeg made no progress for {stall_timeout_s:.0f}s", None, "\n".join(tail))
-
-    readers = asyncio.gather(read_stderr(), read_progress())
-    dog = asyncio.create_task(watchdog())
-    waiter = asyncio.create_task(proc.wait())
-    try:
-        done, _ = await asyncio.wait({dog, waiter}, return_when=asyncio.FIRST_COMPLETED)
-        if dog in done:
-            dog.result()  # re-raises FFmpegTimeout
-        await readers
-    except BaseException:  # timeout, CancelledError (job cancelled / worker shutdown), anything
-        await _kill_group(proc, kill_grace_s)
-        raise
-    finally:
-        dog.cancel()
-        if not readers.done():
-            readers.cancel()
-    if proc.returncode != 0:
-        raise FFmpegError("ffmpeg failed", proc.returncode, "\n".join(tail))
-    return prog
-
-
-def render_timeout(total_seconds: float, fps: int, factor_30: float = 6.0, base_s: float = 120.0,
-                   cap_s: float = 3 * 3600) -> float:
-    """Wall-clock budget: base + factor x content length (x2 at 60 fps). Calibrate factor from BENCHMARK_PLAN p99."""
-    factor = factor_30 * (2 if fps >= 60 else 1)
-    return min(cap_s, base_s + factor * total_seconds)
-```
-
-## Appendix C — `clipforge/worker/loop.py` (tested)
-
-```python
-"""Reference worker loop: claim -> per-attempt temp dir -> render with heartbeat/cancel -> atomic publish."""
-from __future__ import annotations
-
-import asyncio
-import contextlib
-import os
-import shutil
-import time
-from typing import Awaitable, Callable
-
-from sqlite_queue import SQLiteQueue
-
-# render(job_payload, work_dir, emit) -> path of the finished file inside work_dir
-RenderFn = Callable[[dict, str, Callable[[dict], Awaitable[None]]], Awaitable[str]]
-
-
-class JobCancelled(Exception):
-    pass
-
-
-async def run_one(q: SQLiteQueue, render: RenderFn, tmp_root: str, out_root: str) -> bool:
-    job = await q.claim()
-    if job is None:
-        return False
-    work = os.path.join(tmp_root, f"{job.id}.a{job.attempts}")  # one dir per attempt: never reuse half-written state
-    os.makedirs(work, exist_ok=False)
-    seq_state = {"last_emit": 0.0}
-
-    async def emit(ev: dict) -> None:
-        # throttle progress to <= 4/s; state changes always go through
-        now = time.monotonic()
-        if ev.get("type") == "progress" and now - seq_state["last_emit"] < 0.25:
-            return
-        seq_state["last_emit"] = now
-        await q.append_event(job.id, {"ts": time.time(), "attempt": job.attempts, **ev})
-
-    render_task = asyncio.create_task(render(job.payload, work, emit))
-
-    async def heartbeat_loop():
-        while True:
-            await asyncio.sleep(q.lease_seconds / 3)
-            if not await q.heartbeat(job.id):  # cancel requested or lease lost
-                render_task.cancel()  # CancelledError reaches run_ffmpeg -> process group killed
-                return
-
-    hb = asyncio.create_task(heartbeat_loop())
-    await emit({"type": "state", "state": "running"})
-    try:
-        produced = await render_task
-        key = job.idempotency_key
-        final = os.path.join(out_root, f"{key}.mp4")  # content-addressed: a duplicate run writes the same name
-        partial = final + f".partial-{job.id}"
-        shutil.move(produced, partial)  # same filesystem as out_root -> cheap
-        os.replace(partial, final)  # atomic publish
-        await q.finish(job.id, "succeeded", result={"output": final})
-        await emit({"type": "state", "state": "succeeded", "output": final})
-    except asyncio.CancelledError:
-        info = await q.get(job.id)
-        if info and info["cancel_requested"]:
-            await q.finish(job.id, "cancelled", error="cancelled by user")
-            await emit({"type": "state", "state": "cancelled"})
-        else:
-            raise  # worker shutdown: leave the lease to expire -> job is retried elsewhere
-    except Exception as e:  # noqa: BLE001
-        retryable = not isinstance(e, ValueError)  # e.g. validation errors are permanent
-        await q.finish(job.id, "failed", error=str(e)[-4000:], retry_in=10.0 if retryable else None)
-        await emit({"type": "state", "state": "retrying" if retryable else "failed", "error": str(e)[-500:]})
-    finally:
-        hb.cancel()
-        with contextlib.suppress(BaseException):
-            await hb
-        shutil.rmtree(work, ignore_errors=True)
-    return True
-
-
-def janitor(tmp_root: str, out_root: str, older_than_s: float = 6 * 3600) -> int:
-    """Run at worker start: remove attempt dirs and .partial files left by a killed worker."""
-    cutoff, n = time.time() - older_than_s, 0
-    for root, pattern in ((tmp_root, None), (out_root, ".partial-")):
-        if not os.path.isdir(root):
-            continue
-        for name in os.listdir(root):
-            p = os.path.join(root, name)
-            if (pattern is None or pattern in name) and os.path.getmtime(p) < cutoff:
-                shutil.rmtree(p, ignore_errors=True) if os.path.isdir(p) else os.remove(p)
-                n += 1
-    return n
-
-
-async def worker_main(q: SQLiteQueue, render: RenderFn, tmp_root: str, out_root: str, concurrency: int = 1,
-                      idle_sleep: float = 0.5, stop: asyncio.Event | None = None) -> None:
-    os.makedirs(tmp_root, exist_ok=True)
-    os.makedirs(out_root, exist_ok=True)
-    janitor(tmp_root, out_root)
-    stop = stop or asyncio.Event()
-
-    async def slot():
-        while not stop.is_set():
-            if not await run_one(q, render, tmp_root, out_root):
-                with contextlib.suppress(asyncio.TimeoutError):
-                    await asyncio.wait_for(stop.wait(), idle_sleep)
-
-    await asyncio.gather(*[slot() for _ in range(concurrency)])
-```
+## Appendix A-C: code
+
+* A: [`src/clipforge/queue/sqlite_queue.py`](src/clipforge/queue/sqlite_queue.py)
+* B: [`src/clipforge/ffmpeg/runner.py`](src/clipforge/ffmpeg/runner.py)
+* C: [`src/clipforge/worker/loop.py`](src/clipforge/worker/loop.py)
 
 ## Appendix D — ARQ adapter (sketch, not executed here)
 
@@ -1000,195 +522,6 @@ class WorkerSettings:
     keep_result = 24 * 3600
 ```
 
-## Appendix E — tests that produced §11
+## Appendix E: tests
 
-The tests import the modules by the flat file names they had while this document was written
-(`sqlite_queue`, `ffmpeg_runner`, `worker`); in the package they live at the paths in Appendices A–C.
-
-```python
-# tests/queue/test_queue_and_runner.py
-import asyncio
-import os
-import subprocess
-import sys
-import tempfile
-import time
-
-sys.path.insert(0, os.path.dirname(__file__))
-from ffmpeg_runner import FFmpegError, FFmpegTimeout, run_ffmpeg  # noqa: E402
-from sqlite_queue import SQLiteQueue  # noqa: E402
-
-
-def pg_alive(pid):
-    try:
-        os.killpg(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-
-
-async def test_queue():
-    d = tempfile.mkdtemp()
-    q = SQLiteQueue(os.path.join(d, "q.db"), lease_seconds=2)
-    # idempotency: 300 enqueues of 100 distinct keys -> 100 jobs
-    created = 0
-    jobs = await asyncio.gather(*[q.enqueue(f"key-{i % 100}", {"i": i}) for i in range(300)])
-    created = sum(j.created for j in jobs)
-    ids_per_key = {}
-    for j in jobs:
-        ids_per_key.setdefault(j.idempotency_key, set()).add(j.id)
-    assert created == 100 and all(len(v) == 1 for v in ids_per_key.values()), (created,)
-    # 8 concurrent workers, each job claimed exactly once
-    claimed = []
-
-    async def worker():
-        while True:
-            j = await q.claim()
-            if not j:
-                return
-            claimed.append(j.id)
-            await q.finish(j.id, "succeeded", result={"ok": True})
-
-    await asyncio.gather(*[worker() for _ in range(8)])
-    assert len(claimed) == 100 and len(set(claimed)) == 100, len(claimed)
-    # succeeded key still dedups
-    again = await q.enqueue("key-5", {})
-    assert not again.created and again.state == "succeeded"
-    # lease expiry -> requeue, then attempts exhausted -> failed
-    j = await q.enqueue("crashy", {}, max_attempts=2)
-    c1 = await q.claim(); assert c1.id == j.id
-    await asyncio.sleep(2.2)
-    c2 = await q.claim(); assert c2 and c2.id == j.id and c2.attempts == 2
-    await asyncio.sleep(2.2)
-    assert await q.claim() is None
-    # failed key no longer blocks a new attempt
-    j2 = await q.enqueue("crashy", {})
-    assert j2.created and j2.id != j.id
-    # cancel of a running job is seen by heartbeat
-    c3 = await q.claim(); assert await q.heartbeat(c3.id)
-    await q.cancel(c3.id); assert not await q.heartbeat(c3.id)
-    print("queue: OK (idempotency 300->100, 8 workers x 100 jobs claimed once, lease expiry, cancel)")
-
-
-async def test_runner():
-    events = []
-
-    async def on_p(p, frac):
-        events.append(frac)
-
-    # 1) normal run with progress
-    p = await run_ffmpeg(["-f", "lavfi", "-i", "testsrc2=s=640x360:r=30:d=4", "-f", "null", "-"],
-                         total_seconds=4, on_progress=on_p, timeout_s=60)
-    assert p.done and events[-1] >= 0.99, events[-3:]
-    # 2) wall-clock timeout kills the process group
-    t0 = time.monotonic()
-    try:
-        await run_ffmpeg(["-re", "-f", "lavfi", "-i", "testsrc2=s=320x240:r=30", "-f", "null", "-"],
-                         total_seconds=600, timeout_s=3, kill_grace_s=2)
-        raise AssertionError("expected timeout")
-    except FFmpegTimeout:
-        pass
-    took = time.monotonic() - t0
-    out = subprocess.run(["pgrep", "-f", "testsrc2=s=320x240"], capture_output=True, text=True).stdout.strip()
-    assert not out, f"ffmpeg survived: {out}"
-    # 3) stall watchdog: a source that never produces frames (reads a FIFO nobody writes)
-    fifo = os.path.join(tempfile.mkdtemp(), "never.fifo")
-    os.mkfifo(fifo)
-    holder = open(fifo, "w+b", buffering=0)  # keeps the FIFO open but never writes
-    t1 = time.monotonic()
-    try:
-        await run_ffmpeg(["-f", "s16le", "-ar", "48000", "-ac", "1", "-i", fifo, "-f", "null", "-"],
-                         total_seconds=10, timeout_s=60, stall_timeout_s=3, kill_grace_s=2)
-        raise AssertionError("expected stall")
-    except FFmpegTimeout as e:
-        assert "no progress" in str(e)
-    stall_took = time.monotonic() - t1
-    holder.close()
-    # 4) cancellation (job cancelled / worker shutdown) kills ffmpeg
-    task = asyncio.create_task(run_ffmpeg(["-re", "-f", "lavfi", "-i", "testsrc2=s=320x200:r=30", "-f", "null", "-"],
-                                          total_seconds=600, timeout_s=600))
-    await asyncio.sleep(1.5)
-    task.cancel()
-    try:
-        await task
-    except asyncio.CancelledError:
-        pass
-    await asyncio.sleep(0.5)
-    out = subprocess.run(["pgrep", "-f", "testsrc2=s=320x200"], capture_output=True, text=True).stdout.strip()
-    assert not out, f"ffmpeg survived cancel: {out}"
-    # 5) real failure surfaces stderr tail
-    try:
-        await run_ffmpeg(["-i", "/nonexistent.mp4", "-f", "null", "-"], total_seconds=1, timeout_s=30)
-        raise AssertionError("expected failure")
-    except FFmpegTimeout:
-        raise
-    except FFmpegError as e:
-        assert e.returncode != 0 and "nonexistent" in e.stderr_tail
-    print(f"runner: OK (progress reached {events[-1]:.2f} in {len(events)} events; timeout kill after {took:.1f}s; "
-          f"stall kill after {stall_took:.1f}s; cancel kill; error tail)")
-
-
-asyncio.run(test_queue())
-asyncio.run(test_runner())
-```
-
-```python
-# tests/queue/test_worker_e2e.py
-import asyncio
-import os
-import subprocess
-import sys
-import tempfile
-
-sys.path.insert(0, os.path.dirname(__file__))
-from ffmpeg_runner import run_ffmpeg  # noqa: E402
-from sqlite_queue import SQLiteQueue  # noqa: E402
-from worker import worker_main  # noqa: E402
-
-
-async def render(payload, work, emit):
-    out = os.path.join(work, "out.mp4")
-    d = payload["seconds"]
-
-    async def prog(p, frac):
-        await emit({"type": "progress", "fraction": round(frac, 4), "out_time_s": p.out_time_s, "speed": p.speed})
-
-    await run_ffmpeg(["-y", *(["-re"] if payload.get("realtime") else []),
-                      "-f", "lavfi", "-i", f"testsrc2=s=1080x1920:r=30:d={d}", "-c:v", "libx264", "-preset",
-                      "ultrafast", "-pix_fmt", "yuv420p", out],
-                     total_seconds=d, on_progress=prog, timeout_s=120)
-    return out
-
-
-async def main():
-    d = tempfile.mkdtemp()
-    q = SQLiteQueue(os.path.join(d, "q.db"), lease_seconds=3)
-    tmp, out = os.path.join(d, "tmp"), os.path.join(d, "out")
-    stop = asyncio.Event()
-    w = asyncio.create_task(worker_main(q, render, tmp, out, concurrency=2, stop=stop))
-    ok = await q.enqueue("ok-key", {"seconds": 3})
-    dup = await q.enqueue("ok-key", {"seconds": 3})
-    assert dup.id == ok.id and not dup.created
-    slow = await q.enqueue("slow-key", {"seconds": 60, "realtime": True})
-    await asyncio.sleep(3)
-    print("cancel ->", await q.cancel(slow.id))
-    for _ in range(60):
-        a, b = await q.get(ok.id), await q.get(slow.id)
-        if a["state"] == "succeeded" and b["state"] == "cancelled":
-            break
-        await asyncio.sleep(0.5)
-    stop.set()
-    await w
-    assert a["state"] == "succeeded" and os.path.exists(a["result"]["output"]), a
-    assert b["state"] == "cancelled", b
-    assert os.listdir(tmp) == [], os.listdir(tmp)
-    assert not subprocess.run(["pgrep", "-f", "d=60"], capture_output=True).stdout
-    evs = await q.events_after(ok.id)
-    kinds = [e["type"] for _, e in evs]
-    print(f"ok job: {len(evs)} events, last={evs[-1][1]['state']}, progress events={kinds.count('progress')}")
-    print("slow job events:", [e.get("state") for _, e in await q.events_after(slow.id) if e["type"] == "state"])
-    print("tmp dirs left:", os.listdir(tmp), "| outputs:", os.listdir(out))
-
-
-asyncio.run(main())
-```
+[`tests/test_queue.py`](tests/test_queue.py), [`tests/test_runner.py`](tests/test_runner.py) and [`tests/test_worker.py`](tests/test_worker.py).
