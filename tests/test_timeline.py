@@ -126,6 +126,23 @@ def test_callout_without_an_end_must_still_start_inside_its_scene():
         Timeline.model_validate(doc)
 
 
+@pytest.mark.parametrize("position", [{"x": 5}, {"y": 5}])
+def test_callout_position_needs_both_coordinates(position):
+    doc = small()
+    doc["scenes"][0]["callouts"] = [{"text": "x", **position}]
+    with pytest.raises(ValidationError, match="both x and y"):
+        Timeline.model_validate(doc)
+
+
+@pytest.mark.parametrize("name", ["Inter,72,&H000000FF", "Inter\nDialogue: 0", "Inter\n"])
+def test_font_name_cannot_add_fields_or_lines_to_the_subtitle_file(name):
+    doc = small()
+    doc["subtitles"]["style"] = {"font_family": name}
+    assert list(Draft202012Validator(SCHEMA).iter_errors(doc)), "accepted by the JSON Schema"
+    with pytest.raises(ValidationError, match="should match pattern"):
+        Timeline.model_validate(doc)
+
+
 def test_1080p60_needs_h264_level_4_2():
     doc = small() | {"canvas": {"fps": 60}, "export_preset": {"level": "4.1"}}
     with pytest.raises(ValidationError, match="level >= 4.2"):
