@@ -197,6 +197,12 @@ class Callout(Strict):
     monospace: bool = False
     font_size: Optional[Annotated[int, Field(ge=12, le=200)]] = Field(None, description="Overrides the callout style size.")
 
+    @model_validator(mode="after")
+    def _position(self) -> "Callout":
+        if (self.x is None) != (self.y is None):
+            raise ValueError("a callout position needs both x and y")
+        return self
+
 
 FitMode = Literal["cover", "contain", "blur_pad"]
 
@@ -254,7 +260,8 @@ class BeatGrid(Strict):
 # subtitles
 # --------------------------------------------------------------------------- #
 class SubtitleStyle(Strict):
-    font_family: Annotated[str, Field(min_length=1, max_length=100)] = "Inter"
+    # a comma or a line break would end the field in the subtitle file
+    font_family: Annotated[str, Field(max_length=100, pattern=r"^(?![\s\S]*[,\x00-\x1f])[\s\S]+$")] = "Inter"
     font_file: Optional[AssetPath] = Field(None, description="Optional font file shipped with the job (copied into fontsdir).")
     font_size: Annotated[int, Field(ge=12, le=200)] = 76
     bold: bool = True
