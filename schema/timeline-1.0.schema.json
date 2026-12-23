@@ -1008,7 +1008,7 @@
         "font_family": {
           "default": "Inter",
           "maxLength": 100,
-          "minLength": 1,
+          "pattern": "^(?![\\s\\S]*[,\\x00-\\x1f])[\\s\\S]+$",
           "title": "Font Family",
           "type": "string"
         },

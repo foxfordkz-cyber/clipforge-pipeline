@@ -1,4 +1,4 @@
-"""FFmpeg subprocess with progress parsing, wall-clock timeout, stall watchdog and group kill."""
+"""FFmpeg subprocess with progress parsing, wall-clock timeout, stall watchdog and a kill that leaves nothing behind."""
 from __future__ import annotations
 
 import asyncio
@@ -27,11 +27,23 @@ class Progress:
     speed: Optional[float] = None
     done: bool = False
     raw: dict = field(default_factory=dict)
+    stderr_tail: str = ""
 
 
 async def _kill_group(proc: asyncio.subprocess.Process, grace: float) -> None:
-    """SIGTERM the whole process group, then SIGKILL after `grace` seconds."""
+    """SIGTERM the whole process group, then SIGKILL after `grace` seconds. Windows: end the process tree at once."""
     if proc.returncode is not None:
+        return
+    if os.name == "nt":
+        # `ffmpeg` can be a small launcher that starts the real one (Chocolatey installs it so), and
+        # proc.kill() would end only the launcher.
+        taskkill = await asyncio.create_subprocess_exec(
+            "taskkill", "/F", "/T", "/PID", str(proc.pid),
+            stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        await taskkill.wait()
+        if proc.returncode is None and taskkill.returncode != 0:
+            proc.kill()
+        await proc.wait()
         return
     try:
         pgid = os.getpgid(proc.pid)
@@ -128,6 +140,7 @@ async def run_ffmpeg(
             readers.cancel()
     if proc.returncode != 0:
         raise FFmpegError("ffmpeg failed", proc.returncode, "\n".join(tail))
+    prog.stderr_tail = "\n".join(tail)
     return prog
 
 

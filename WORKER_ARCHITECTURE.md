@@ -5,12 +5,13 @@ Status: design, partly implemented (see the table below) · Companion docs: `TIM
 | Part of this design | In this repository |
 |---|---|
 | SQLite queue, leases, cancel, event log (§5 enforcement, §6 leases, §7.2) | yes, `clipforge.queue.sqlite_queue` |
-| FFmpeg runner: timeouts, stall watchdog, group kill (§9, down to "Exit status") | yes, `clipforge.ffmpeg.runner`, POSIX only |
+| FFmpeg runner: timeouts, stall watchdog, group kill (§9, down to "Exit status") | yes, `clipforge.ffmpeg.runner` |
+| The render itself: asset checks, loudness pass, video pass | yes, `clipforge.render.render_job`; `clipforge render` runs the same code without a queue |
 | Worker loop: attempt directories, atomic publish, janitor (§8) | yes, `clipforge.worker.loop` |
 | Error classes and growing backoff (§6) | partly: every error except `ValueError` is retried after a fixed 10 s |
 | `QueueBackend` protocol and `make_backend()` (§4) | no: `SQLiteQueue` has the same operations with simpler signatures |
 | `idempotency_key()` (§5) | no: the caller passes the key |
-| HTTP and WebSocket API, `clipforge serve / worker / render`, `CLIPFORGE_*` settings, SIGTERM handling, Docker image, Compose file | no |
+| HTTP and WebSocket API, `clipforge serve / worker`, `CLIPFORGE_*` settings, SIGTERM handling, Docker image, Compose file | no |
 | ARQ/Redis backend (Appendix D) | no: a sketch that has never been run |
 
 The rest of this document describes the whole design in the present tense, including the parts that do
@@ -289,9 +290,9 @@ Every event is a JSON object with a per-job `seq` assigned by the EventBus:
 | `type` | Fields | Emitted |
 |---|---|---|
 | `state` | `state` ∈ queued/running/succeeded/failed/cancelled/retrying, `error?`, `output?` | On every transition, in the same transaction as the state change |
-| `stage` | `stage` ∈ `validate`, `probe`, `loudness_measure`, `render`, `finalize` | When a stage starts |
-| `progress` | `stage`, `fraction` (0–1, whole job), `out_time_s`, `total_s`, `speed`, `eta_s` | ≤ 4 per second |
-| `warning` | `code`, `message` (e.g. `optional_audio_missing`, TIMELINE_SPEC §5.4.5) | As they occur |
+| `stage` | `stage` ∈ `validate`, `probe`, `loudness_measure`, `render`, `finalize` (so far only `loudness_measure` and `render`) | When a stage starts |
+| `progress` | `stage`, `fraction` (0–1, whole job; so far of the `render` stage only), `out_time_s`, `total_s`, `speed`, `eta_s` (not yet) | ≤ 4 per second |
+| `warning` | `code` (not yet), `message` (e.g. `optional_audio_missing`, TIMELINE_SPEC §5.4.5) | As they occur |
 | `log` | `level`, `message` (stderr tail on failure, ≤ 4 KB) | On failure only |
 
 Whole-job `fraction` weights the two FFmpeg passes by their measured cost: `loudness_measure` covers 0.00–0.03
@@ -354,7 +355,7 @@ container setup and signal handling, which do not exist yet.
 | Own process group | `start_new_session=True` → FFmpeg (and anything it spawns) gets its own group; kills use `os.killpg` |
 | Wall-clock timeout | `render_timeout(T, fps) = min(3 h, 120 s + 6 × T × (2 if fps ≥ 60 else 1))`; calibrate the factor from the benchmark's p99 speed |
 | Stall watchdog | If `out_time` has not advanced for 60 s, kill (catches a source that blocks, e.g. a network input or a FIFO) |
-| Kill sequence | `SIGTERM` to the group → wait `kill_grace_s` (5 s) → `SIGKILL` to the group → wait 5 s |
+| Kill sequence | `SIGTERM` to the group → wait `kill_grace_s` (5 s) → `SIGKILL` to the group → wait 5 s. On Windows: `taskkill /F /T`, because `ffmpeg.exe` can be a launcher (Chocolatey) whose child would survive |
 | Cancellation | Any `CancelledError` (user cancel via heartbeat, ARQ `job_timeout`/abort, worker shutdown) runs the same kill sequence before re-raising |
 | Exit status | Non-zero return code → `FFmpegError(returncode, stderr_tail)`; classify permanent vs retryable from the tail (§6) |
 | CPU / RAM limits | Per worker container `cpus` and `mem_limit` (below); optional `-threads N` and `-filter_threads N` from settings |
@@ -436,15 +437,16 @@ filesystem.
 
 ## 11. What is tested
 
-CI runs these on Linux with the FFmpeg that Ubuntu ships. The Windows job runs everything that does not need FFmpeg.
+CI runs these on Linux with the FFmpeg that Ubuntu ships, and on Windows with the one from Chocolatey. The FIFO test runs only on Linux.
 
 | Test file | What it shows |
 |---|---|
 | `tests/test_queue.py` | 300 concurrent `enqueue` calls over 100 keys create exactly 100 jobs, and 8 concurrent workers claim each once. A succeeded key returns the existing job. An expired lease re-queues the job until its attempts run out, and the key can then be used again. A cancelled job ends as `cancelled` even if its worker dies or its render fails first. Every state change leaves an event. |
 | `tests/test_runner.py` | Progress reaches the end. The wall-clock timeout, the stall watchdog (on a FIFO that never delivers data) and task cancellation each leave no FFmpeg process behind. A failure carries the end of stderr. |
 | `tests/test_worker.py` | With 2 slots, one 1080x1920 test pattern is rendered and published and one is cancelled, and no temp directory or FFmpeg process is left. A final failure is reported as `failed`, not `retrying`. A worker that loses a lease stops that render and goes on with other jobs. Shutdown works while a cancelled render is being killed. |
+| `tests/test_render.py` | The worker renders a real timeline, and the published file has the right length, sound and colours. A timeline that can never render fails at the first attempt. |
 
-Not tested: a real timeline (there is no compiler), the ARQ adapter (Appendix D), and anything that needs Redis or Docker.
+Not tested: the ARQ adapter (Appendix D), and anything that needs Redis or Docker.
 
 ---
 
