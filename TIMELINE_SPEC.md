@@ -486,23 +486,20 @@ Do not use a `-bookworm` base: Debian 12's `ffmpeg` package is 5.1. Debian 13 (t
 `educational_explainer.json` compiles to this graph (abridged only where two scenes are identical in form; inputs 0-3 are images, 4 is the voiceover, 5 is the looped music bed):
 
 ```
-[0:v]scale=4320:7680:force_original_aspect_ratio=increase:flags=lanczos,crop=4320:7680,setsar=1[s0f];
-[s0f]zoompan=z='1+(0.1)*(1-pow(1-(on/95),2))':x='max(0,min(iw-iw/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*iw-iw/zoom/2))':y='max(0,min(ih-ih/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*ih-ih/zoom/2))':d=97:s=1080x1920:fps=30,setsar=1,eq=brightness=0:contrast=1.04:saturation=1.05:gamma=1,fps=30,trim=end_frame=96,settb=AVTB,setpts=PTS-STARTPTS,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[s0];
-[1:v]scale=4320:7680:force_original_aspect_ratio=increase:flags=lanczos,crop=4320:7680,setsar=1[s1f];
-[s1f]zoompan=z='1.08+(0)*(on/239)':x='max(0,min(iw-iw/zoom,(0.38+(0.24)*(on/239))*iw-iw/zoom/2))':y='max(0,min(ih-ih/zoom,(0.5+(0)*(on/239))*ih-ih/zoom/2))':d=241:s=1080x1920:fps=30,setsar=1,eq=brightness=0:contrast=1.04:saturation=1.05:gamma=1,fps=30,trim=end_frame=240,settb=AVTB,setpts=PTS-STARTPTS,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[s1];
+[0:v]scale=4320:7680:force_original_aspect_ratio=increase:flags=lanczos,crop=4320:7680,setsar=1,zoompan=z='1+(0.1)*(1-pow(1-(on/95),2))':x='max(0,min(iw-iw/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*iw-iw/zoom/2))':y='max(0,min(ih-ih/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*ih-ih/zoom/2))':d=97:s=1080x1920:fps=30,setsar=1,eq=brightness=0:contrast=1.04:saturation=1.05:gamma=1,fps=30,trim=end_frame=96,settb=AVTB,setpts=PTS-STARTPTS,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[s0];
+[1:v]scale=4320:7680:force_original_aspect_ratio=increase:flags=lanczos,crop=4320:7680,setsar=1,zoompan=z='1.08+(0)*(on/239)':x='max(0,min(iw-iw/zoom,(0.38+(0.24)*(on/239))*iw-iw/zoom/2))':y='max(0,min(ih-ih/zoom,(0.5+(0)*(on/239))*ih-ih/zoom/2))':d=241:s=1080x1920:fps=30,setsar=1,eq=brightness=0:contrast=1.04:saturation=1.05:gamma=1,fps=30,trim=end_frame=240,settb=AVTB,setpts=PTS-STARTPTS,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[s1];
 … [s2], [s3] same form …
-color=c=0x101828:s=1080x1920:r=30:d=4,fps=30,trim=end_frame=120,settb=AVTB,setpts=PTS-STARTPTS,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[s4];
+color=c=0x101828:s=1080x1920:r=30:d=4.033333,fps=30,trim=end_frame=120,settb=AVTB,setpts=PTS-STARTPTS,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[s4];
 [s0][s1]xfade=transition=slideleft:duration=0.4:offset=2.8[x0];
 [x0][s2]xfade=transition=slideleft:duration=0.4:offset=10.4[x1];
 [x1][s3]xfade=transition=slideleft:duration=0.4:offset=18[x2];
 [x2][s4]xfade=transition=fade:duration=0.4:offset=25.6[x3];
-[x3]ass=filename='/work/job/subs.ass':fontsdir='/work/job/fonts',format=yuv420p[vout];
-[4:a]atrim=start=0:duration=29.6,asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=0dB,apad=whole_dur=29.6,atrim=end=29.6[a_vo];
-[a_vo]asplit=2[a_vo_m][a_vo_sc0];
-[5:a]atrim=start=0:duration=29.6,asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=-8dB,afade=t=in:st=0:d=0.5,afade=t=out:st=27.6:d=2,apad=whole_dur=29.6,atrim=end=29.6[a_bed];
-[a_bed][a_vo_sc0]sidechaincompress=threshold=0.031623:ratio=8:attack=20:release=400:makeup=1:knee=2.82843:detection=rms:link=average[a_bed_d];
-[a_vo_m][a_bed_d]amix=inputs=2:duration=longest:normalize=0[amixed];
-[amixed]loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=-19.59:measured_TP=-10.00:measured_LRA=1.00:measured_thresh=-29.59:offset=0.09:linear=true:print_format=json,aresample=48000,atrim=end=29.6[aout]
+[x3]ass=filename=subs.ass,format=yuv420p[vout];
+[4:a]atrim=start=0:duration=29.6,asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=0dB,apad=whole_dur=29.6,atrim=end=29.6,asplit=2[a0][a0key1];
+[5:a]atrim=start=0:duration=29.6,asetpts=PTS-STARTPTS,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,volume=-8dB,afade=t=in:st=0:d=0.5,afade=t=out:st=27.6:d=2,apad=whole_dur=29.6,atrim=end=29.6[a1];
+[a1][a0key1]sidechaincompress=threshold=0.031623:ratio=8:attack=20:release=400:makeup=1:knee=2.82843:detection=rms:link=average[a1duck];
+[a0][a1duck]amix=inputs=2:duration=longest:normalize=0[mix];
+[mix]loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=-19.59:measured_TP=-10:measured_LRA=1:measured_thresh=-29.59:offset=0.09:linear=true,aresample=48000,atrim=end=29.6[aout]
 ```
 
 Inputs: `-i 00_hook.png -i 01_point_ratio.png -i 02_point_fps.png -i 03_point_loudness.png -i voiceover.wav -stream_loop -1 -i light_bed.wav`. The `measured_*` values are pass 1's output for that render.

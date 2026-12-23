@@ -1,9 +1,9 @@
 import asyncio
 import os
-import subprocess
 
 import pytest
 from conftest import needs_ffmpeg
+from test_runner import ffmpeg_running
 
 from clipforge.ffmpeg.runner import run_ffmpeg
 from clipforge.queue.sqlite_queue import SQLiteQueue
@@ -61,7 +61,7 @@ def test_one_render_is_published_and_another_is_cancelled(tmp_path, dirs):
     asyncio.run(run())
     assert os.listdir(tmp) == []
     assert os.listdir(out) == ["ok-key.mp4"]
-    assert not subprocess.run(["pgrep", "-f", "r=30:d=60"], capture_output=True).stdout
+    assert not ffmpeg_running("r=30:d=60")
 
 
 async def until(condition, timeout=5.0):

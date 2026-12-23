@@ -4,7 +4,7 @@ import os
 import subprocess
 
 import pytest
-from conftest import needs_ffmpeg
+from conftest import needs_ffmpeg, posix_only
 
 from clipforge.ffmpeg.runner import FFmpegError, FFmpegTimeout, run_ffmpeg
 
@@ -12,6 +12,10 @@ pytestmark = needs_ffmpeg
 
 
 def ffmpeg_running(marker: str) -> bool:
+    if os.name == "nt":
+        listing = ["powershell", "-NoProfile", "-Command",
+                   "(Get-CimInstance Win32_Process -Filter \"Name='ffmpeg.exe'\").CommandLine"]
+        return marker in subprocess.run(listing, capture_output=True, text=True, check=True).stdout
     return bool(subprocess.run(["pgrep", "-f", marker], capture_output=True, text=True).stdout.strip())
 
 
@@ -33,6 +37,7 @@ def test_wall_clock_timeout_kills_ffmpeg():
     assert not ffmpeg_running("testsrc2=s=320x240")
 
 
+@posix_only  # Windows has no FIFO files
 def test_stall_watchdog_kills_ffmpeg_when_the_input_never_delivers(tmp_path):
     fifo = str(tmp_path / "never.fifo")
     os.mkfifo(fifo)
