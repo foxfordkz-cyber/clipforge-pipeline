@@ -1,137 +1,68 @@
-"""Temporary: where does the memory of a picture scene go, and why do two runs differ? Removed before review."""
-import copy
-import hashlib
+"""Temporary: before (bench/src, the compiler of main) against after (src). Removed before review."""
 import json
 import os
-import re
 import subprocess
-import time
+import sys
 from pathlib import Path
+from statistics import median
 
-from clipforge.compiler import compile_render
-from clipforge.render import find_media
-from clipforge.timeline.models import Timeline
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE / "bench" / "benchmarks"), str(HERE / "tests")]
+os.environ["PYTHONPATH"] = str(HERE / "bench" / "src")
+import render_benchmark as rb  # noqa: E402
+from test_templates_render import make_media  # noqa: E402
 
-DEMO = Path("examples/demo").resolve()
-demo = json.loads((DEMO / "timeline.json").read_text(encoding="utf-8"))
-LANCZOS = "force_original_aspect_ratio=increase:flags=lanczos,crop=4320:7680"
+from clipforge.timeline.models import Timeline  # noqa: E402
 
-
-def scenes(ids, seconds):
-    by = {s["id"]: s for s in demo["scenes"]}
-    return demo | {"scenes": [copy.deepcopy(by[i]) | {"id": f"{i}{n}", "duration": seconds, "callouts": []}
-                              for n, i in enumerate(ids)], "transitions": [], "subtitles": None}
-
-
-def run(name, doc, change=lambda args: args, show=False, keep=None):
-    tl = Timeline.model_validate(doc)
-    args = change(compile_render(tl, find_media(tl, DEMO)[0], "/tmp/out.mp4"))
-    with open("/tmp/log", "w+") as log:
-        t = time.perf_counter()
-        p = subprocess.Popen(["ffmpeg", "-hide_banner", "-nostdin", "-nostats", "-v", "verbose", *args], stderr=log)
-        _, status, u = os.wait4(p.pid, 0)
-        wall = time.perf_counter() - t
-        log.seek(0)
-        text = log.read()
-    p.returncode = os.waitstatus_to_exitcode(status)
-    out = Path("/tmp/out.mp4")
-    digest = hashlib.md5(out.read_bytes()).hexdigest()[:8] if out.exists() else "-"
-    print(f"{name:42} rc={p.returncode} wall={wall:6.2f} cpu={u.ru_utime + u.ru_stime:6.1f} rss={u.ru_maxrss / 1024:7.0f} MiB "
-          f"size={out.stat().st_size if out.exists() else 0} md5={digest}", flush=True)
-    if show or p.returncode:
-        for line in text.splitlines():
-            if re.search(r"fmt:|auto_|picking|rror|w:\d+ h:\d+", line):
-                print("     ", line[:230])
-    if keep:
-        out.rename(keep)
-    out.unlink(missing_ok=True)
-    return wall
+VERSIONS = {"before": HERE / "bench" / "src", "after": HERE / "src"}
+rb.runpy.run_path(str(rb.DEMO / "make_demo.py"))["make_assets"]()
+work = HERE / "ab"
+work.mkdir()
+folklore = json.loads((HERE / "templates" / "dark_folklore_story.json").read_text(encoding="utf-8"))
+make_media(Timeline.model_validate(folklore), work / "media")
+docs = {name: (rb.timelines()[name], rb.DEMO) for name in ("demo", "30 s", "picture", "clip", "colour")}
+docs["dark_folklore_story"] = (folklore, work / "media")
 
 
-def edit(old, new):
-    def change(args):
-        i = args.index("-filter_complex") + 1
-        assert old in args[i], (old, args[i])
-        return [*args[:i], args[i].replace(old, new), *args[i + 1:]]
-    return change
+def render(version, name, doc, out):
+    rb.DEMO = docs[name][1]
+    os.environ["PYTHONPATH"] = str(VERSIONS[version])
+    path = work / "timeline.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    return rb.render(path, out)
 
 
-def before(flag, *extra):
-    return lambda args: [*extra, *args]
+print(rb.environment() if rb.DEMO.exists() else "", flush=True)
+for version, src in VERSIONS.items():  # each version must really run its own code
+    os.environ["PYTHONPATH"] = str(src)
+    print(version, rb.output(sys.executable, "-c", "import clipforge.compiler as c; print(c.__file__)"))
+runs = {(n, v): [] for n in docs for v in VERSIONS}
+render("before", "demo", docs["demo"][0], work / "warm.mp4")
+for number in range(5):
+    for name, (doc, _) in docs.items():
+        for version in list(VERSIONS)[::1 if number % 2 else -1]:  # take turns at going first
+            out = work / f"{name}-{version}.mp4"
+            runs[name, version].append(render(version, name, doc, out))
+            assert rb.frame_count(out) == round(Timeline.model_validate(doc).total_duration() * 30)
+            print(number, name, version, runs[name, version][-1], flush=True)
+for name in docs:
+    a, b = (runs[name, v] for v in VERSIONS)
+    wa, wb = (median(r["wall_s"] for r in x) for x in (a, b))
+    print(f"| {name} | {rb.spread([r['wall_s'] for r in a], 1)} | {rb.spread([r['wall_s'] for r in b], 1)} | {(wb / wa - 1) * 100:+.1f} % | "
+          f"{rb.spread([r['peak_mib'] for r in a], 0)} | {rb.spread([r['peak_mib'] for r in b], 0)} | "
+          f"{median(r['bytes'] for r in a) / 1e6:.2f} | {median(r['bytes'] for r in b) / 1e6:.2f} |")
 
-
-def drop(flag):
-    return lambda args: [a for n, a in enumerate(args) if a != flag and args[n - 1] != flag]
-
-
-
-def null(change=lambda args: args):
-    """Filters only: no x264."""
-    def f(args):
-        args = change(args)
-        return [*args[:args.index("-map_metadata")], "-c:v", "wrapped_avframe", "-c:a", "pcm_s16le", "-t", "6", "-f", "null", "-"]
-    return f
-
-
-def crf1(change=lambda args: args):
-    def f(args):
-        args = drop("-bufsize")(drop("-maxrate")(change(args)))
-        args[args.index("-crf") + 1] = "1"
-        args[args.index("-preset") + 1] = "ultrafast"
-        args[args.index("-level:v") + 1] = "5.1"
-        return args
-    return f
-
-
-def decoded_md5(path, stream):
-    r = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-map", f"0:{stream}", "-f", "md5", "-"], capture_output=True, text=True)
-    return r.stdout.strip()
-
-
-def compare(a, b, what):
-    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostdin", "-i", a, "-i", b, "-lavfi", what, "-an", "-f", "null", "-"],
-                       capture_output=True, text=True)
-    return [line for line in r.stderr.splitlines() if "Parsed_" in line and ("SSIM" in line or "PSNR" in line)][-1][30:]
-
-
-print(re.search(r"model name.*", Path("/proc/cpuinfo").read_text())[0])
-title, clip, pan, end = (scenes([i], 6) for i in ("title", "clip", "pan", "end"))
-no_vignette = title | {"scenes": [{k: v for k, v in title["scenes"][0].items() if k != "fx"}]}
-BG = "scale=1080:1920:force_original_aspect_ratio=increase:flags=bilinear,crop=1080:1920,gblur=sigma=40,eq=brightness=-0.08"
-SMALL = ("scale=270:480:force_original_aspect_ratio=increase:flags=bilinear,crop=270:480,gblur=sigma=10,eq=brightness=-0.08,"
-         "scale=1080:1920:flags=bicubic")
-CROP = "crop=w='min(iw,ih*9/16)':h='min(ih,iw*16/9)',scale=1080:1920:flags=bilinear,gblur=sigma=40,eq=brightness=-0.08"
-TAIL = "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"
-early = edit("vignette=angle=0.7,", f"{TAIL},vignette=angle=0.7,")
-for _ in range(3):
-    print("-- filters only")
-    run("picture", title, null())
-    run("picture, supersample 2", title | {"scenes": [title["scenes"][0] | {"motion": demo["scenes"][0]["motion"] | {"supersample": 2}}]}, null())
-    run("picture without vignette", no_vignette, null())
-    run("picture, vignette on yuv420p", title, null(early))
-    run("pan", pan, null())
-    run("clip", clip, null())
-    run("clip, crop before scale", clip, null(edit(BG, CROP)))
-    run("clip, blur at a quarter of the size", clip, null(edit(BG, SMALL)))
-    run("clip, cover", clip | {"scenes": [clip["scenes"][0] | {"fit": "cover"}]}, null())
-    run("colour", end, null())
-    print("-- with x264")
-    run("picture", title)
-    run("picture without vignette", no_vignette)
-    run("picture, vignette on yuv420p", title, early)
-    run("clip", clip)
-    run("clip, blur at a quarter of the size", clip, edit(BG, SMALL))
-print("-- same picture?")
-run("clip", clip, crf1(), keep="/tmp/a.mp4")
-run("clip, small blur", clip, crf1(edit(BG, SMALL)), keep="/tmp/b.mp4")
-print(compare("/tmp/a.mp4", "/tmp/b.mp4", "ssim"), "|", compare("/tmp/a.mp4", "/tmp/b.mp4", "psnr"))
-run("picture", title, crf1(), keep="/tmp/a.mp4")
-run("picture, early", title, crf1(early), keep="/tmp/b.mp4")
-print(compare("/tmp/a.mp4", "/tmp/b.mp4", "ssim"), "|", compare("/tmp/a.mp4", "/tmp/b.mp4", "psnr"))
-run("picture again", title, crf1(), keep="/tmp/b.mp4")
-print(compare("/tmp/a.mp4", "/tmp/b.mp4", "ssim"), "|", compare("/tmp/a.mp4", "/tmp/b.mp4", "psnr"))
-print("-- what differs between two runs")
-for name, doc in (("demo", demo | {"subtitles": None}), ("picture", title), ("clip", clip), ("pan", pan), ("colour", end)):
-    for _ in range(2):
-        run(name, doc, crf1(), keep="/tmp/c.mp4")
-        print("    video", decoded_md5("/tmp/c.mp4", "v"), " audio", decoded_md5("/tmp/c.mp4", "a"))
+# the same picture? nearly lossless renders, compared as RGB, the way a player shows them
+for name, times in (("picture", (1, 9)), ("dark_folklore_story", (3, 18)), ("clip", (2,)), ("colour", (2,))):
+    doc = rb.preset(docs[name][0], preset="ultrafast", crf=1, max_bitrate_kbps=None, level="5.1")
+    for version in VERSIONS:
+        render(version, name, doc, work / f"{version}.mp4")
+    pair = ["-i", str(work / "before.mp4"), "-i", str(work / "after.mp4")]
+    for metric in ("ssim", "psnr"):
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-nostdin", *pair, "-lavfi", f"[0:v]format=gbrp[a];[1:v]format=gbrp[b];[a][b]{metric}",
+                            "-an", "-f", "null", "-"], capture_output=True, text=True).stderr
+        print(name, [line for line in r.splitlines() if metric.upper() in line][-1][30:])
+    for t in times:
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(t), *pair[:2], "-ss", str(t), *pair[2:], "-frames:v", "1", "-lavfi",
+                        "[0:v]format=gbrp,split[a][a2];[1:v]format=gbrp,split[b][b2];[a2][b2]blend=all_mode=difference,"
+                        "lutrgb=r=val*8:g=val*8:b=val*8[d];[a][b][d]hstack=3,scale=1620:-1", str(work / f"{name}-{t}.png")], check=True)

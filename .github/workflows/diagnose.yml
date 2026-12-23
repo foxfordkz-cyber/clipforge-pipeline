@@ -7,15 +7,24 @@ permissions:
 jobs:
   diagnose:
     runs-on: ubuntu-26.04
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: feat/benchmark
+          path: bench
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-dejavu
-      - run: python -m pip install -e .
-      - run: python examples/demo/make_demo.py
+          sudo apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-dejavu fonts-inter
+      - run: python -m pip install -e ".[dev]"
+      - run: diff -r bench/src/clipforge src/clipforge -x __pycache__ || true
       - run: python diagnose.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: before-after
+          path: ab/*.png
