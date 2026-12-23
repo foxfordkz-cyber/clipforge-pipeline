@@ -1,0 +1,1647 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/clipforge-pipeline/clipforge-pipeline/schema/timeline-1.0.json",
+  "$defs": {
+    "AudioTrack": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Lowercase identifier, unique within its collection.",
+          "pattern": "^[a-z0-9][a-z0-9_\\-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "voiceover",
+            "music",
+            "ambient",
+            "sfx"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "src": {
+          "description": "Path relative to the job's asset root. No absolute paths, no '..'.",
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*\\.\\.)[^\\x00]+$",
+          "title": "Src",
+          "type": "string"
+        },
+        "start": {
+          "default": 0.0,
+          "description": "Position of the clip on the OUTPUT timeline.",
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Start",
+          "type": "number"
+        },
+        "trim_in": {
+          "default": 0.0,
+          "description": "Seconds skipped at the head of the source.",
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Trim In",
+          "type": "number"
+        },
+        "duration": {
+          "anyOf": [
+            {
+              "description": "Seconds, > 0.",
+              "exclusiveMinimum": 0,
+              "maximum": 600,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Clip length; null = until source ends (or timeline ends if loop).",
+          "title": "Duration"
+        },
+        "gain_db": {
+          "default": 0.0,
+          "maximum": 20,
+          "minimum": -60,
+          "title": "Gain Db",
+          "type": "number"
+        },
+        "fade_in": {
+          "default": 0.0,
+          "description": "Seconds, >= 0.",
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Fade In",
+          "type": "number"
+        },
+        "fade_out": {
+          "default": 0.0,
+          "description": "Seconds, >= 0.",
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Fade Out",
+          "type": "number"
+        },
+        "loop": {
+          "default": false,
+          "title": "Loop",
+          "type": "boolean"
+        },
+        "required": {
+          "default": true,
+          "description": "If false and the file is missing/unreadable, the track is replaced by silence (anullsrc) and a warning is attached to the job instead of failing it.",
+          "title": "Required",
+          "type": "boolean"
+        },
+        "ducking": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Ducking"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "id",
+        "role",
+        "src"
+      ],
+      "title": "AudioTrack",
+      "type": "object"
+    },
+    "BeatGrid": {
+      "additionalProperties": false,
+      "properties": {
+        "bpm": {
+          "maximum": 240,
+          "minimum": 40,
+          "title": "Bpm",
+          "type": "number"
+        },
+        "offset": {
+          "default": 0.0,
+          "description": "Output time of beat 0.",
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Offset",
+          "type": "number"
+        }
+      },
+      "required": [
+        "bpm"
+      ],
+      "title": "BeatGrid",
+      "type": "object"
+    },
+    "Callout": {
+      "additionalProperties": false,
+      "description": "On-screen text rendered by the same ASS pass as the captions (style 'Callout').",
+      "properties": {
+        "text": {
+          "maxLength": 120,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "start": {
+          "default": 0.0,
+          "description": "Relative to the scene's start on the output timeline.",
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "description": "Seconds, > 0.",
+              "exclusiveMinimum": 0,
+              "maximum": 600,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Relative; null = scene end.",
+          "title": "End"
+        },
+        "anchor": {
+          "default": 8,
+          "description": "ASS numpad alignment.",
+          "maximum": 9,
+          "minimum": 1,
+          "title": "Anchor",
+          "type": "integer"
+        },
+        "x": {
+          "anyOf": [
+            {
+              "maximum": 1080,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "X"
+        },
+        "y": {
+          "anyOf": [
+            {
+              "maximum": 1920,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Y"
+        },
+        "monospace": {
+          "default": false,
+          "title": "Monospace",
+          "type": "boolean"
+        },
+        "font_size": {
+          "anyOf": [
+            {
+              "maximum": 200,
+              "minimum": 12,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Overrides the callout style size.",
+          "title": "Font Size"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "Callout",
+      "type": "object"
+    },
+    "Canvas": {
+      "additionalProperties": false,
+      "properties": {
+        "width": {
+          "default": 1080,
+          "enum": [
+            720,
+            1080
+          ],
+          "title": "Width",
+          "type": "integer"
+        },
+        "height": {
+          "default": 1920,
+          "enum": [
+            1280,
+            1920
+          ],
+          "title": "Height",
+          "type": "integer"
+        },
+        "fps": {
+          "default": 30,
+          "enum": [
+            30,
+            60
+          ],
+          "title": "Fps",
+          "type": "integer"
+        },
+        "background_color": {
+          "default": "#000000",
+          "description": "#RRGGBB or #RRGGBBAA (AA = opacity, FF = opaque).",
+          "examples": [
+            "#FFD400",
+            "#00000099"
+          ],
+          "pattern": "^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+          "title": "Background Color",
+          "type": "string"
+        },
+        "safe_zone": {
+          "default": "composite",
+          "description": "Which UI safe-zone table drives default caption margins (TIMELINE_SPEC.md §4).",
+          "enum": [
+            "composite",
+            "tiktok",
+            "reels",
+            "shorts",
+            "none"
+          ],
+          "title": "Safe Zone",
+          "type": "string"
+        },
+        "pixel_format": {
+          "const": "yuv420p",
+          "default": "yuv420p",
+          "title": "Pixel Format",
+          "type": "string"
+        }
+      },
+      "title": "Canvas",
+      "type": "object"
+    },
+    "ColorScene": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Lowercase identifier, unique within its collection.",
+          "pattern": "^[a-z0-9][a-z0-9_\\-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "duration": {
+          "anyOf": [
+            {
+              "description": "Seconds, > 0.",
+              "exclusiveMinimum": 0,
+              "maximum": 600,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Exactly one of duration / duration_beats.",
+          "title": "Duration"
+        },
+        "duration_beats": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 512,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Beats"
+        },
+        "fit": {
+          "default": "cover",
+          "enum": [
+            "cover",
+            "contain",
+            "blur_pad"
+          ],
+          "title": "Fit",
+          "type": "string"
+        },
+        "fx": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SceneFx"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "callouts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Callout"
+          },
+          "maxItems": 20,
+          "title": "Callouts",
+          "type": "array"
+        },
+        "type": {
+          "const": "color",
+          "title": "Type",
+          "type": "string"
+        },
+        "color": {
+          "default": "#000000",
+          "description": "#RRGGBB or #RRGGBBAA (AA = opacity, FF = opaque).",
+          "examples": [
+            "#FFD400",
+            "#00000099"
+          ],
+          "pattern": "^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+          "title": "Color",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "type"
+      ],
+      "title": "ColorScene",
+      "type": "object"
+    },
+    "Ducking": {
+      "additionalProperties": false,
+      "description": "Sidechain-compress THIS track whenever any track in `under` is active.",
+      "properties": {
+        "under": {
+          "items": {
+            "description": "Lowercase identifier, unique within its collection.",
+            "pattern": "^[a-z0-9][a-z0-9_\\-]{0,63}$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "minItems": 1,
+          "title": "Under",
+          "type": "array"
+        },
+        "threshold_db": {
+          "default": -30.0,
+          "maximum": 0,
+          "minimum": -60,
+          "title": "Threshold Db",
+          "type": "number"
+        },
+        "ratio": {
+          "default": 8.0,
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Ratio",
+          "type": "number"
+        },
+        "attack_ms": {
+          "default": 20.0,
+          "maximum": 2000,
+          "minimum": 0.01,
+          "title": "Attack Ms",
+          "type": "number"
+        },
+        "release_ms": {
+          "default": 400.0,
+          "maximum": 9000,
+          "minimum": 0.01,
+          "title": "Release Ms",
+          "type": "number"
+        },
+        "makeup_db": {
+          "default": 0.0,
+          "maximum": 36,
+          "minimum": 0,
+          "title": "Makeup Db",
+          "type": "number"
+        },
+        "knee": {
+          "default": 2.82843,
+          "maximum": 8,
+          "minimum": 1,
+          "title": "Knee",
+          "type": "number"
+        }
+      },
+      "required": [
+        "under"
+      ],
+      "title": "Ducking",
+      "type": "object"
+    },
+    "ExportPreset": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "default": "vertical_1080p",
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "container": {
+          "default": "mp4",
+          "enum": [
+            "mp4",
+            "mov"
+          ],
+          "title": "Container",
+          "type": "string"
+        },
+        "video_codec": {
+          "default": "libx264",
+          "enum": [
+            "libx264",
+            "libx265"
+          ],
+          "title": "Video Codec",
+          "type": "string"
+        },
+        "crf": {
+          "default": 18,
+          "maximum": 51,
+          "minimum": 0,
+          "title": "Crf",
+          "type": "integer"
+        },
+        "preset": {
+          "default": "medium",
+          "enum": [
+            "ultrafast",
+            "superfast",
+            "veryfast",
+            "faster",
+            "fast",
+            "medium",
+            "slow",
+            "slower",
+            "veryslow"
+          ],
+          "title": "Preset",
+          "type": "string"
+        },
+        "profile": {
+          "default": "high",
+          "enum": [
+            "high",
+            "main"
+          ],
+          "title": "Profile",
+          "type": "string"
+        },
+        "level": {
+          "default": "4.2",
+          "enum": [
+            "4.0",
+            "4.1",
+            "4.2",
+            "5.0",
+            "5.1"
+          ],
+          "title": "Level",
+          "type": "string"
+        },
+        "max_bitrate_kbps": {
+          "anyOf": [
+            {
+              "maximum": 100000,
+              "minimum": 1000,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Max Bitrate Kbps"
+        },
+        "gop_seconds": {
+          "default": 2.0,
+          "exclusiveMinimum": 0,
+          "maximum": 10,
+          "title": "Gop Seconds",
+          "type": "number"
+        },
+        "audio_codec": {
+          "const": "aac",
+          "default": "aac",
+          "title": "Audio Codec",
+          "type": "string"
+        },
+        "audio_bitrate_kbps": {
+          "default": 192,
+          "enum": [
+            128,
+            160,
+            192,
+            256,
+            320
+          ],
+          "title": "Audio Bitrate Kbps",
+          "type": "integer"
+        },
+        "sample_rate": {
+          "default": 48000,
+          "enum": [
+            44100,
+            48000
+          ],
+          "title": "Sample Rate",
+          "type": "integer"
+        },
+        "loudness": {
+          "$ref": "#/$defs/Loudness",
+          "default": {
+            "integrated_lufs": -14.0,
+            "true_peak_dbtp": -1.5,
+            "lra": 11.0,
+            "two_pass": true
+          }
+        },
+        "faststart": {
+          "default": true,
+          "title": "Faststart",
+          "type": "boolean"
+        }
+      },
+      "title": "ExportPreset",
+      "type": "object"
+    },
+    "Grade": {
+      "additionalProperties": false,
+      "properties": {
+        "brightness": {
+          "default": 0.0,
+          "maximum": 1,
+          "minimum": -1,
+          "title": "Brightness",
+          "type": "number"
+        },
+        "contrast": {
+          "default": 1.0,
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Contrast",
+          "type": "number"
+        },
+        "saturation": {
+          "default": 1.0,
+          "maximum": 3,
+          "minimum": 0,
+          "title": "Saturation",
+          "type": "number"
+        },
+        "gamma": {
+          "default": 1.0,
+          "maximum": 10,
+          "minimum": 0.1,
+          "title": "Gamma",
+          "type": "number"
+        }
+      },
+      "title": "Grade",
+      "type": "object"
+    },
+    "ImageScene": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Lowercase identifier, unique within its collection.",
+          "pattern": "^[a-z0-9][a-z0-9_\\-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "duration": {
+          "anyOf": [
+            {
+              "description": "Seconds, > 0.",
+              "exclusiveMinimum": 0,
+              "maximum": 600,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Exactly one of duration / duration_beats.",
+          "title": "Duration"
+        },
+        "duration_beats": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 512,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Beats"
+        },
+        "fit": {
+          "default": "cover",
+          "enum": [
+            "cover",
+            "contain",
+            "blur_pad"
+          ],
+          "title": "Fit",
+          "type": "string"
+        },
+        "fx": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SceneFx"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "callouts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Callout"
+          },
+          "maxItems": 20,
+          "title": "Callouts",
+          "type": "array"
+        },
+        "type": {
+          "const": "image",
+          "title": "Type",
+          "type": "string"
+        },
+        "src": {
+          "description": "Path relative to the job's asset root. No absolute paths, no '..'.",
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*\\.\\.)[^\\x00]+$",
+          "title": "Src",
+          "type": "string"
+        },
+        "motion": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/KenBurns"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": {
+            "zoom_start": 1.0,
+            "zoom_end": 1.12,
+            "focus_start": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "focus_end": {
+              "x": 0.5,
+              "y": 0.5
+            },
+            "easing": "ease_in_out",
+            "supersample": 4
+          }
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "src"
+      ],
+      "title": "ImageScene",
+      "type": "object"
+    },
+    "KenBurns": {
+      "additionalProperties": false,
+      "properties": {
+        "zoom_start": {
+          "default": 1.0,
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Zoom Start",
+          "type": "number"
+        },
+        "zoom_end": {
+          "default": 1.12,
+          "maximum": 4,
+          "minimum": 1,
+          "title": "Zoom End",
+          "type": "number"
+        },
+        "focus_start": {
+          "$ref": "#/$defs/Point",
+          "default": {
+            "x": 0.5,
+            "y": 0.5
+          }
+        },
+        "focus_end": {
+          "$ref": "#/$defs/Point",
+          "default": {
+            "x": 0.5,
+            "y": 0.5
+          }
+        },
+        "easing": {
+          "default": "ease_in_out",
+          "enum": [
+            "linear",
+            "ease_in_out",
+            "ease_out"
+          ],
+          "title": "Easing",
+          "type": "string"
+        },
+        "supersample": {
+          "default": 4,
+          "description": "Upscale factor applied before zoompan. zoompan rounds its crop window to whole input pixels; at N x the rounding step is 1/N output pixel, which removes visible shake.",
+          "enum": [
+            1,
+            2,
+            4,
+            6,
+            8
+          ],
+          "title": "Supersample",
+          "type": "integer"
+        }
+      },
+      "title": "KenBurns",
+      "type": "object"
+    },
+    "Loudness": {
+      "additionalProperties": false,
+      "properties": {
+        "integrated_lufs": {
+          "default": -14.0,
+          "maximum": -5,
+          "minimum": -70,
+          "title": "Integrated Lufs",
+          "type": "number"
+        },
+        "true_peak_dbtp": {
+          "default": -1.5,
+          "maximum": 0,
+          "minimum": -9,
+          "title": "True Peak Dbtp",
+          "type": "number"
+        },
+        "lra": {
+          "default": 11.0,
+          "maximum": 50,
+          "minimum": 1,
+          "title": "Lra",
+          "type": "number"
+        },
+        "two_pass": {
+          "default": true,
+          "title": "Two Pass",
+          "type": "boolean"
+        }
+      },
+      "title": "Loudness",
+      "type": "object"
+    },
+    "Point": {
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "default": 0.5,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "X",
+          "type": "number"
+        },
+        "y": {
+          "default": 0.5,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Y",
+          "type": "number"
+        }
+      },
+      "title": "Point",
+      "type": "object"
+    },
+    "Project": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Lowercase identifier, unique within its collection.",
+          "pattern": "^[a-z0-9][a-z0-9_\\-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "maxLength": 2000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Description"
+        },
+        "author": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Author"
+        },
+        "language": {
+          "default": "en",
+          "pattern": "^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$",
+          "title": "Language",
+          "type": "string"
+        },
+        "tags": {
+          "default": [],
+          "items": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "title": "Tags",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "title": "Project",
+      "type": "object"
+    },
+    "SceneFx": {
+      "additionalProperties": false,
+      "properties": {
+        "grade": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Grade"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "vignette": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Vignette"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "grain": {
+          "anyOf": [
+            {
+              "maximum": 60,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "noise=alls strength.",
+          "title": "Grain"
+        }
+      },
+      "title": "SceneFx",
+      "type": "object"
+    },
+    "SubtitleSegment": {
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "description": "Seconds, >= 0.",
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "description": "Seconds, > 0.",
+          "exclusiveMinimum": 0,
+          "maximum": 600,
+          "title": "End",
+          "type": "number"
+        },
+        "words": {
+          "items": {
+            "$ref": "#/$defs/Word"
+          },
+          "maxItems": 40,
+          "minItems": 1,
+          "title": "Words",
+          "type": "array"
+        }
+      },
+      "required": [
+        "start",
+        "end",
+        "words"
+      ],
+      "title": "SubtitleSegment",
+      "type": "object"
+    },
+    "SubtitleStyle": {
+      "additionalProperties": false,
+      "properties": {
+        "font_family": {
+          "default": "Inter",
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Font Family",
+          "type": "string"
+        },
+        "font_file": {
+          "anyOf": [
+            {
+              "description": "Path relative to the job's asset root. No absolute paths, no '..'.",
+              "maxLength": 1024,
+              "minLength": 1,
+              "pattern": "^(?!/)(?!.*\\.\\.)[^\\x00]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional font file shipped with the job (copied into fontsdir).",
+          "title": "Font File"
+        },
+        "font_size": {
+          "default": 76,
+          "maximum": 200,
+          "minimum": 12,
+          "title": "Font Size",
+          "type": "integer"
+        },
+        "bold": {
+          "default": true,
+          "title": "Bold",
+          "type": "boolean"
+        },
+        "italic": {
+          "default": false,
+          "title": "Italic",
+          "type": "boolean"
+        },
+        "uppercase": {
+          "default": false,
+          "title": "Uppercase",
+          "type": "boolean"
+        },
+        "letter_spacing": {
+          "default": 0.0,
+          "maximum": 40,
+          "minimum": -10,
+          "title": "Letter Spacing",
+          "type": "number"
+        },
+        "primary_color": {
+          "default": "#FFFFFF",
+          "description": "Base text colour (unsung / inactive words).",
+          "examples": [
+            "#FFD400",
+            "#00000099"
+          ],
+          "pattern": "^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+          "title": "Primary Color",
+          "type": "string"
+        },
+        "highlight_color": {
+          "default": "#FFD400",
+          "description": "Active or already-sung word colour.",
+          "examples": [
+            "#FFD400",
+            "#00000099"
+          ],
+          "pattern": "^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+          "title": "Highlight Color",
+          "type": "string"
+        },
+        "outline_color": {
+          "default": "#000000",
+          "description": "#RRGGBB or #RRGGBBAA (AA = opacity, FF = opaque).",
+          "examples": [
+            "#FFD400",
+            "#00000099"
+          ],
+          "pattern": "^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+          "title": "Outline Color",
+          "type": "string"
+        },
+        "shadow_color": {
+          "default": "#00000080",
+          "description": "#RRGGBB or #RRGGBBAA (AA = opacity, FF = opaque).",
+          "examples": [
+            "#FFD400",
+            "#00000099"
+          ],
+          "pattern": "^#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+          "title": "Shadow Color",
+          "type": "string"
+        },
+        "outline": {
+          "default": 6.0,
+          "maximum": 20,
+          "minimum": 0,
+          "title": "Outline",
+          "type": "number"
+        },
+        "shadow": {
+          "default": 0.0,
+          "maximum": 20,
+          "minimum": 0,
+          "title": "Shadow",
+          "type": "number"
+        },
+        "box": {
+          "default": false,
+          "description": "Opaque box behind text (ASS BorderStyle=3); box uses outline_color.",
+          "title": "Box",
+          "type": "boolean"
+        },
+        "alignment": {
+          "default": 2,
+          "maximum": 9,
+          "minimum": 1,
+          "title": "Alignment",
+          "type": "integer"
+        },
+        "margin_l": {
+          "anyOf": [
+            {
+              "maximum": 1080,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Margin L"
+        },
+        "margin_r": {
+          "anyOf": [
+            {
+              "maximum": 1080,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Margin R"
+        },
+        "margin_v": {
+          "anyOf": [
+            {
+              "maximum": 1920,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Margin V"
+        },
+        "max_chars_per_line": {
+          "default": 18,
+          "maximum": 60,
+          "minimum": 6,
+          "title": "Max Chars Per Line",
+          "type": "integer"
+        },
+        "max_lines": {
+          "default": 2,
+          "enum": [
+            1,
+            2,
+            3
+          ],
+          "title": "Max Lines",
+          "type": "integer"
+        },
+        "pop_scale": {
+          "default": 112,
+          "maximum": 160,
+          "minimum": 100,
+          "title": "Pop Scale",
+          "type": "integer"
+        }
+      },
+      "title": "SubtitleStyle",
+      "type": "object"
+    },
+    "Subtitles": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "default": true,
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "mode": {
+          "default": "active_word",
+          "enum": [
+            "karaoke_fill",
+            "karaoke_sweep",
+            "active_word",
+            "word_pop",
+            "static"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "source": {
+          "default": "inline",
+          "enum": [
+            "inline",
+            "file"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "file": {
+          "anyOf": [
+            {
+              "description": "Path relative to the job's asset root. No absolute paths, no '..'.",
+              "maxLength": 1024,
+              "minLength": 1,
+              "pattern": "^(?!/)(?!.*\\.\\.)[^\\x00]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "'.ass' (burned as-is) or '.words.json' (list of segments).",
+          "title": "File"
+        },
+        "style": {
+          "$ref": "#/$defs/SubtitleStyle",
+          "default": {
+            "font_family": "Inter",
+            "font_file": null,
+            "font_size": 76,
+            "bold": true,
+            "italic": false,
+            "uppercase": false,
+            "letter_spacing": 0.0,
+            "primary_color": "#FFFFFF",
+            "highlight_color": "#FFD400",
+            "outline_color": "#000000",
+            "shadow_color": "#00000080",
+            "outline": 6.0,
+            "shadow": 0.0,
+            "box": false,
+            "alignment": 2,
+            "margin_l": null,
+            "margin_r": null,
+            "margin_v": null,
+            "max_chars_per_line": 18,
+            "max_lines": 2,
+            "pop_scale": 112
+          }
+        },
+        "callout_style": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SubtitleStyle"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "segments": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/SubtitleSegment"
+          },
+          "maxItems": 2000,
+          "title": "Segments",
+          "type": "array"
+        }
+      },
+      "title": "Subtitles",
+      "type": "object"
+    },
+    "Transition": {
+      "additionalProperties": false,
+      "properties": {
+        "from_scene": {
+          "description": "Lowercase identifier, unique within its collection.",
+          "pattern": "^[a-z0-9][a-z0-9_\\-]{0,63}$",
+          "title": "From Scene",
+          "type": "string"
+        },
+        "to_scene": {
+          "description": "Lowercase identifier, unique within its collection.",
+          "pattern": "^[a-z0-9][a-z0-9_\\-]{0,63}$",
+          "title": "To Scene",
+          "type": "string"
+        },
+        "type": {
+          "default": "fade",
+          "enum": [
+            "cut",
+            "fade",
+            "fadeblack",
+            "fadewhite",
+            "fadegrays",
+            "fadefast",
+            "fadeslow",
+            "dissolve",
+            "wipeleft",
+            "wiperight",
+            "wipeup",
+            "wipedown",
+            "slideleft",
+            "slideright",
+            "slideup",
+            "slidedown",
+            "smoothleft",
+            "smoothright",
+            "smoothup",
+            "smoothdown",
+            "circleopen",
+            "circleclose",
+            "radial",
+            "pixelize",
+            "hblur",
+            "zoomin",
+            "squeezeh",
+            "squeezev",
+            "coverup",
+            "coverdown",
+            "revealup",
+            "revealdown"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "duration": {
+          "default": 0.5,
+          "maximum": 5,
+          "minimum": 0,
+          "title": "Duration",
+          "type": "number"
+        }
+      },
+      "required": [
+        "from_scene",
+        "to_scene"
+      ],
+      "title": "Transition",
+      "type": "object"
+    },
+    "VideoScene": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "Lowercase identifier, unique within its collection.",
+          "pattern": "^[a-z0-9][a-z0-9_\\-]{0,63}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "duration": {
+          "anyOf": [
+            {
+              "description": "Seconds, > 0.",
+              "exclusiveMinimum": 0,
+              "maximum": 600,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Exactly one of duration / duration_beats.",
+          "title": "Duration"
+        },
+        "duration_beats": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 512,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Duration Beats"
+        },
+        "fit": {
+          "default": "cover",
+          "enum": [
+            "cover",
+            "contain",
+            "blur_pad"
+          ],
+          "title": "Fit",
+          "type": "string"
+        },
+        "fx": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SceneFx"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "callouts": {
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Callout"
+          },
+          "maxItems": 20,
+          "title": "Callouts",
+          "type": "array"
+        },
+        "type": {
+          "const": "video",
+          "title": "Type",
+          "type": "string"
+        },
+        "src": {
+          "description": "Path relative to the job's asset root. No absolute paths, no '..'.",
+          "maxLength": 1024,
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*\\.\\.)[^\\x00]+$",
+          "title": "Src",
+          "type": "string"
+        },
+        "trim_in": {
+          "default": 0.0,
+          "description": "Seconds, >= 0.",
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Trim In",
+          "type": "number"
+        },
+        "speed": {
+          "default": 1.0,
+          "maximum": 4,
+          "minimum": 0.25,
+          "title": "Speed",
+          "type": "number"
+        },
+        "loop_if_short": {
+          "default": true,
+          "description": "Loop the clip if it is shorter than the scene; else freeze last frame.",
+          "title": "Loop If Short",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "type",
+        "src"
+      ],
+      "title": "VideoScene",
+      "type": "object"
+    },
+    "Vignette": {
+      "additionalProperties": false,
+      "properties": {
+        "angle": {
+          "default": 0.6283185,
+          "description": "Radians; PI/5 default.",
+          "exclusiveMinimum": 0,
+          "maximum": 1.5707963,
+          "title": "Angle",
+          "type": "number"
+        }
+      },
+      "title": "Vignette",
+      "type": "object"
+    },
+    "Word": {
+      "additionalProperties": false,
+      "properties": {
+        "text": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "start": {
+          "description": "Seconds, >= 0.",
+          "maximum": 3600,
+          "minimum": 0,
+          "title": "Start",
+          "type": "number"
+        },
+        "end": {
+          "description": "Seconds, > 0.",
+          "exclusiveMinimum": 0,
+          "maximum": 600,
+          "title": "End",
+          "type": "number"
+        }
+      },
+      "required": [
+        "text",
+        "start",
+        "end"
+      ],
+      "title": "Word",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "project": {
+      "$ref": "#/$defs/Project"
+    },
+    "canvas": {
+      "$ref": "#/$defs/Canvas",
+      "default": {
+        "width": 1080,
+        "height": 1920,
+        "fps": 30,
+        "background_color": "#000000",
+        "safe_zone": "composite",
+        "pixel_format": "yuv420p"
+      }
+    },
+    "beat_grid": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/BeatGrid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "audio_tracks": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/AudioTrack"
+      },
+      "maxItems": 16,
+      "title": "Audio Tracks",
+      "type": "array"
+    },
+    "scenes": {
+      "items": {
+        "discriminator": {
+          "mapping": {
+            "color": "#/$defs/ColorScene",
+            "image": "#/$defs/ImageScene",
+            "video": "#/$defs/VideoScene"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/$defs/ImageScene"
+          },
+          {
+            "$ref": "#/$defs/VideoScene"
+          },
+          {
+            "$ref": "#/$defs/ColorScene"
+          }
+        ]
+      },
+      "maxItems": 500,
+      "minItems": 1,
+      "title": "Scenes",
+      "type": "array"
+    },
+    "transitions": {
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Transition"
+      },
+      "maxItems": 499,
+      "title": "Transitions",
+      "type": "array"
+    },
+    "subtitles": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Subtitles"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "export_preset": {
+      "$ref": "#/$defs/ExportPreset",
+      "default": {
+        "name": "vertical_1080p",
+        "container": "mp4",
+        "video_codec": "libx264",
+        "crf": 18,
+        "preset": "medium",
+        "profile": "high",
+        "level": "4.2",
+        "max_bitrate_kbps": null,
+        "gop_seconds": 2.0,
+        "audio_codec": "aac",
+        "audio_bitrate_kbps": 192,
+        "sample_rate": 48000,
+        "loudness": {
+          "integrated_lufs": -14.0,
+          "lra": 11.0,
+          "true_peak_dbtp": -1.5,
+          "two_pass": true
+        },
+        "faststart": true
+      }
+    }
+  },
+  "required": [
+    "project",
+    "scenes"
+  ],
+  "title": "Timeline",
+  "type": "object"
+}
