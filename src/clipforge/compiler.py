@@ -203,8 +203,12 @@ def _audio(tl: Timeline, media: MediaMap, n_inputs: int) -> tuple[list[str], lis
             chain = [f"anullsrc=r=48000:cl=stereo,atrim=end={T}"]
         else:
             length = _clip_length(a, m, total)
-            chain = [f"[{n_inputs + inputs.count('-i')}:a]atrim=start={num(a.trim_in)}:duration={num(length)}",
-                     "asetpts=PTS-STARTPTS",
+            head = [f"atrim=start={num(a.trim_in)}:duration={num(length)}", "asetpts=PTS-STARTPTS"]
+            if a.loop and a.trim_in:
+                # -stream_loop goes back to the start of the file, before trim_in. aloop repeats what is left.
+                head = [f"atrim=start={num(a.trim_in)}", "asetpts=PTS-STARTPTS", "aloop=loop=-1:size=2147483647",
+                        f"atrim=end={num(length)}"]
+            chain = [f"[{n_inputs + inputs.count('-i')}:a]{head[0]}", *head[1:],
                      "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo",
                      f"volume={num(a.gain_db)}dB"]
             if a.fade_in:
@@ -214,7 +218,7 @@ def _audio(tl: Timeline, media: MediaMap, n_inputs: int) -> tuple[list[str], lis
             if a.start:
                 chain.append(f"adelay=delays={round(a.start * 1000)}:all=1")
             chain += [f"apad=whole_dur={T}", f"atrim=end={T}"]
-            inputs += ["-format_whitelist", MEDIA_FORMATS, *(["-stream_loop", "-1"] if a.loop else []),
+            inputs += ["-format_whitelist", MEDIA_FORMATS, *(["-stream_loop", "-1"] if a.loop and not a.trim_in else []),
                        "-i", str(m.path)]
         out = f"a{i}"
         if users := listeners.get(i):
