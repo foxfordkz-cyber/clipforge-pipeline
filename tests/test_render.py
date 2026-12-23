@@ -136,6 +136,22 @@ def test_short_clip_can_freeze_and_a_clip_can_be_trimmed_and_sped_up(tmp_path):
 
 
 @needs_ffmpeg
+def test_the_trimmed_head_does_not_come_back_when_a_source_loops(tmp_path):
+    from ffmpeg_tools import ffmpeg
+    clip(tmp_path / "r.mp4", hexa(RED, "0x"), 1)
+    clip(tmp_path / "g.mp4", hexa(GREEN, "0x"), 1)
+    ffmpeg("-i", tmp_path / "r.mp4", "-i", tmp_path / "g.mp4", "-filter_complex", "[0:v][1:v]concat=n=2",
+           "-c:v", "libx264", "-preset", "ultrafast", tmp_path / "rg.mp4")
+    sound(tmp_path / "two.wav", "0.3*sin(2*PI*if(lt(t,1),440,3000)*t)", 2)
+    out, _ = render(timeline(
+        [{"id": "a", "type": "video", "src": "rg.mp4", "duration": 3, "trim_in": 1}],
+        audio_tracks=[{"id": "m", "role": "music", "src": "two.wav", "loop": True, "trim_in": 1}]),
+        tmp_path, tmp_path / "work")
+    assert [level(out, 440, t, 0.6) < level(out, 3000, t, 0.6) - 20 for t in (0.2, 1.2, 2.2)] == [True] * 3
+    assert [near(Frame(out, t).at(0.5, 0.5), GREEN, 12) for t in (0.5, 1.5, 2.5)] == [True] * 3
+
+
+@needs_ffmpeg
 def test_every_transition_name_is_known_to_ffmpeg(tmp_path):
     names = [*XFADE_TRANSITIONS, "cut"]
     scenes = [color(f"s{i}", 0.6, RED if i % 2 else BLUE) for i in range(len(names) + 1)]
