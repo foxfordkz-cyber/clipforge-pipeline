@@ -68,6 +68,9 @@ def _rgb(color: str) -> str:
 # --------------------------------------------------------------------------- video
 
 
+BT709 = "out_color_matrix=bt709:out_range=tv"  # the colours of the finished file
+
+
 def _fit(k: int, mode: str, w: int, h: int, background: str) -> str:
     cover = f"scale={w}:{h}:force_original_aspect_ratio=increase:flags="
     inside = f"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos"
@@ -98,18 +101,36 @@ def _zoompan(m: KenBurns, frames: int, w: int, h: int, fps: int) -> str:
             f":d={frames + 1}:s={w}x{h}:fps={fps},setsar=1")
 
 
-def _fx(fx: SceneFx | None) -> list[str]:
+def _grade(fx: SceneFx | None) -> list[str]:
+    if not fx or not fx.grade:
+        return []
+    g = fx.grade
+    return [f"eq=brightness={num(g.brightness)}:contrast={num(g.contrast)}"
+            f":saturation={num(g.saturation)}:gamma={num(g.gamma)}"]
+
+
+def _lens(fx: SceneFx | None) -> list[str]:
+    """Effects that stay in place while the picture moves."""
     if not fx:
         return []
     out = []
-    if g := fx.grade:
-        out.append(f"eq=brightness={num(g.brightness)}:contrast={num(g.contrast)}"
-                   f":saturation={num(g.saturation)}:gamma={num(g.gamma)}")
     if fx.vignette:
         out.append(f"vignette=angle={num(fx.vignette.angle)}")
     if fx.grain:
         out.append(f"noise=alls={fx.grain}:allf=t")
     return out
+
+
+def _still(k: int, s: ImageScene, w: int, h: int, background: str) -> str:
+    """Everything that can be done to the picture once, before it becomes a frame for every 1/fps seconds.
+
+    The frames are then made from yuv420p in the final colours. FFmpeg would otherwise carry RGB or yuv444p through
+    zoompan, which is two to four times slower, and convert every frame afterwards (section 5.2).
+    """
+    fit, grade = _fit(k, s.fit, w, h, background), _grade(s.fx)
+    if s.fit == "cover" and not grade:  # one step instead of two saves a second frame of up to 4320x7680 pixels
+        return fit.replace("flags=lanczos", f"flags=lanczos:{BT709}") + ",format=yuv420p"
+    return ",".join([fit, *grade, f"scale={BT709}", "format=yuv420p"])
 
 
 def _scene(k: int, s: Scene, frames: int, tl: Timeline, media: MediaMap, n_inputs: int) -> tuple[list[str], str]:
@@ -119,16 +140,10 @@ def _scene(k: int, s: Scene, frames: int, tl: Timeline, media: MediaMap, n_input
     spare = num((frames + 1) / fps)  # one frame more than the trim below keeps
     if isinstance(s, ImageScene):
         # pattern_type none: a '%' in the file name is not a sequence pattern
-        inputs = ["-f", "image2", "-pattern_type", "none"]
-        path = str(media[s.src].path)
-        if s.motion:
-            n = s.motion.supersample
-            inputs += ["-i", path]
-            head = [_fit(k, s.fit, w * n, h * n, tl.canvas.background_color), _zoompan(s.motion, frames, w, h, fps)]
-        else:
-            inputs += ["-loop", "1", "-framerate", str(fps), "-t", spare, "-i", path]
-            head = [_fit(k, s.fit, w, h, tl.canvas.background_color)]
-        head[0] = f"[{n_inputs}:v]{head[0]}"
+        inputs = ["-f", "image2", "-pattern_type", "none", "-framerate", str(fps), "-i", str(media[s.src].path)]
+        n = s.motion.supersample if s.motion else 1
+        head = [f"[{n_inputs}:v]{_still(k, s, w * n, h * n, tl.canvas.background_color)}",
+                _zoompan(s.motion, frames, w, h, fps) if s.motion else f"tpad=stop_mode=clone:stop={frames}"]
     elif isinstance(s, VideoScene):
         loop = s.loop_if_short and not s.trim_in
         if s.loop_if_short and s.trim_in:
@@ -146,9 +161,10 @@ def _scene(k: int, s: Scene, frames: int, tl: Timeline, media: MediaMap, n_input
         head.append(_fit(k, s.fit, w, h, tl.canvas.background_color))
     else:
         head = [f"color=c={_rgb(s.color)}:s={w}x{h}:r={fps}:d={spare}"]
-    tail = [f"fps={fps}", f"trim=end_frame={frames}", "settb=AVTB", "setpts=PTS-STARTPTS",
-            "scale=out_color_matrix=bt709:out_range=tv", "format=yuv420p"]
-    return inputs, ",".join([*head, *_fx(s.fx), *tail]) + f"[s{k}]"
+    exact = [f"fps={fps}", f"trim=end_frame={frames}", "settb=AVTB", "setpts=PTS-STARTPTS"]
+    if isinstance(s, ImageScene):  # graded and converted already, see _still
+        return inputs, ",".join([*head, *_lens(s.fx), *exact]) + f"[s{k}]"
+    return inputs, ",".join([*head, *_grade(s.fx), *_lens(s.fx), *exact, f"scale={BT709}", "format=yuv420p"]) + f"[s{k}]"
 
 
 def _video(tl: Timeline, media: MediaMap, captions: bool) -> tuple[list[str], list[str]]:
