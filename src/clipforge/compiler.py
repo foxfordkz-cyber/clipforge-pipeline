@@ -146,9 +146,11 @@ def _scene(k: int, s: Scene, frames: int, tl: Timeline, media: MediaMap, n_input
         head.append(_fit(k, s.fit, w, h, tl.canvas.background_color))
     else:
         head = [f"color=c={_rgb(s.color)}:s={w}x{h}:r={fps}:d={spare}"]
-    tail = [f"fps={fps}", f"trim=end_frame={frames}", "settb=AVTB", "setpts=PTS-STARTPTS",
-            "scale=out_color_matrix=bt709:out_range=tv", "format=yuv420p"]
-    return inputs, ",".join([*head, *_fx(s.fx), *tail]) + f"[s{k}]"
+    # Convert before the effects. A picture arrives with full colour resolution; effects would work on colour
+    # samples that this conversion throws away.
+    convert = ["scale=out_color_matrix=bt709:out_range=tv", "format=yuv420p"]
+    tail = [f"fps={fps}", f"trim=end_frame={frames}", "settb=AVTB", "setpts=PTS-STARTPTS"]
+    return inputs, ",".join([*head, *convert, *_fx(s.fx), *tail]) + f"[s{k}]"
 
 
 def _video(tl: Timeline, media: MediaMap, captions: bool) -> tuple[list[str], list[str]]:
