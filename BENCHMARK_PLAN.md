@@ -27,8 +27,8 @@ built or measured.** Companion docs: `TIMELINE_SPEC.md`, `WORKER_ARCHITECTURE.md
 GitHub deletes the logs and files of a run after 90 days, so every single render is also stored in
 [`benchmarks/results/`](benchmarks/results/).
 
-**The CPU decides more than anything else here.** GitHub gives the same runner type different CPUs. Four runs within
-two hours got three of them:
+**The CPU decides more than anything else here.** GitHub gives the same runner type different CPUs. Five runs within
+three hours got three of them:
 
 | Case, render time in s | EPYC 9V74 (table above) | Xeon Platinum 8573C | EPYC 9V45 |
 |---|---|---|---|
@@ -43,8 +43,9 @@ two hours got three of them:
 | colour | 3.4 (3.4–3.4) | 3.1 (3.1–3.1) | 2.2 (2.1–2.2) |
 | Run and commit | [run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51316576882), `940dcfa` | [run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51323606993), `fdfc5c6` | [run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51330468232), `a8289b7` |
 
-The renderer is the same in all of these commits. The remaining run ([run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51312349025), `25ccd89`) had the EPYC 9V45 too, but only the first
-five cases. Its medians are within 2 % of the ones in the last column, so on the same CPU the numbers repeat.
+The renderer is the same in all of these commits. The other two runs had the EPYC 9V45 as well: [the first one](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51312349025) (`25ccd89`,
+only the first five cases) and [the last one](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51335782707) (`c269685`). Between these three runs the median of a case differs by up to
+8 %, although the CPU is the same. **So a difference of less than about 10 % between two runs means nothing.**
 
 Inside one run the slowest and the fastest render of a case are at most 3 % apart on the first two CPUs and about 7 % on the
 EPYC 9V45. Peak memory varies more, by about 10 %.
@@ -60,7 +61,7 @@ EPYC 9V45. Peak memory varies more, by about 10 %.
   which the vignette was about 3 s.
 * **`supersample: 2` renders a picture scene in 22 to 43 % less time,** depending on the CPU. It also doubles the steps in which a slow zoom moves
   (`TIMELINE_SPEC.md` 5.2). How visible that is has not been checked.
-* **`veryfast` gains little.** It saves 13 to 21 % of the time, the file stays about the same size, and the picture is
+* **`veryfast` gains little.** It saved 10 to 21 % of the time in the five runs, the file stays about the same size, and the picture is
   further from the original. In picture scenes the render waits for the filters, not for x264.
 * **The extra loudness pass is almost free.** It takes 1 to 2 % of the time of a video with several scenes, so speed is
   no reason to set `two_pass: false`.

@@ -1,0 +1,414 @@
+{
+ "environment": {
+  "date": "2026-12-23",
+  "commit": "c26968516b1685b46e9be3b37e7283785873eb87",
+  "runner": "GitHub-hosted ubuntu26, image 20261214.36.1",
+  "cpu": "AMD EPYC 9V45 96-Core Processor",
+  "cpus": 4,
+  "memory_gib": 15.6,
+  "ffmpeg": "8.0.1-3ubuntu2",
+  "run": "https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51335782707"
+ },
+ "cases": {
+  "demo": {
+   "seconds": 12.7,
+   "scenes": 4,
+   "preset": "medium",
+   "runs": [
+    {
+     "wall_s": 18.465,
+     "cpu_s": 47.22,
+     "peak_mib": 1065.2,
+     "bytes": 9155830
+    },
+    {
+     "wall_s": 18.727,
+     "cpu_s": 47.52,
+     "peak_mib": 1106.8,
+     "bytes": 9105410
+    },
+    {
+     "wall_s": 18.247,
+     "cpu_s": 46.24,
+     "peak_mib": 1072.1,
+     "bytes": 9091994
+    },
+    {
+     "wall_s": 19.134,
+     "cpu_s": 48.55,
+     "peak_mib": 1080.1,
+     "bytes": 9081627
+    },
+    {
+     "wall_s": 18.893,
+     "cpu_s": 48.5,
+     "peak_mib": 1148.0,
+     "bytes": 9135117
+    }
+   ],
+   "loudness_pass_s": [
+    0.278,
+    0.281,
+    0.279,
+    0.287,
+    0.284
+   ]
+  },
+  "15 s": {
+   "seconds": 15.0,
+   "scenes": 4,
+   "preset": "medium",
+   "runs": [
+    {
+     "wall_s": 22.0,
+     "cpu_s": 56.83,
+     "peak_mib": 1043.4,
+     "bytes": 10789157
+    },
+    {
+     "wall_s": 21.478,
+     "cpu_s": 55.07,
+     "peak_mib": 1103.2,
+     "bytes": 10591595
+    },
+    {
+     "wall_s": 20.707,
+     "cpu_s": 53.42,
+     "peak_mib": 1059.5,
+     "bytes": 10688261
+    },
+    {
+     "wall_s": 21.759,
+     "cpu_s": 55.95,
+     "peak_mib": 1059.6,
+     "bytes": 10625096
+    },
+    {
+     "wall_s": 21.853,
+     "cpu_s": 56.31,
+     "peak_mib": 1138.4,
+     "bytes": 10773239
+    }
+   ],
+   "loudness_pass_s": [
+    0.32,
+    0.32,
+    0.311,
+    0.323,
+    0.322
+   ]
+  },
+  "30 s": {
+   "seconds": 30.0,
+   "scenes": 8,
+   "preset": "medium",
+   "runs": [
+    {
+     "wall_s": 43.162,
+     "cpu_s": 113.05,
+     "peak_mib": 1570.6,
+     "bytes": 22316397
+    },
+    {
+     "wall_s": 43.767,
+     "cpu_s": 114.02,
+     "peak_mib": 1526.8,
+     "bytes": 22271205
+    },
+    {
+     "wall_s": 42.691,
+     "cpu_s": 112.25,
+     "peak_mib": 1503.5,
+     "bytes": 22170211
+    },
+    {
+     "wall_s": 43.655,
+     "cpu_s": 114.33,
+     "peak_mib": 1500.6,
+     "bytes": 22327007
+    },
+    {
+     "wall_s": 43.283,
+     "cpu_s": 113.1,
+     "peak_mib": 1498.1,
+     "bytes": 22238240
+    }
+   ],
+   "loudness_pass_s": [
+    0.577,
+    0.571,
+    0.551,
+    0.573,
+    0.592
+   ]
+  },
+  "60 s": {
+   "seconds": 60.0,
+   "scenes": 16,
+   "preset": "medium",
+   "runs": [
+    {
+     "wall_s": 85.169,
+     "cpu_s": 225.01,
+     "peak_mib": 2485.1,
+     "bytes": 45338271
+    },
+    {
+     "wall_s": 88.462,
+     "cpu_s": 234.09,
+     "peak_mib": 2523.9,
+     "bytes": 45386506
+    },
+    {
+     "wall_s": 87.584,
+     "cpu_s": 232.11,
+     "peak_mib": 2450.2,
+     "bytes": 45277087
+    },
+    {
+     "wall_s": 90.657,
+     "cpu_s": 238.14,
+     "peak_mib": 2450.6,
+     "bytes": 45337751
+    },
+    {
+     "wall_s": 85.33,
+     "cpu_s": 225.08,
+     "peak_mib": 2474.6,
+     "bytes": 45330041
+    }
+   ],
+   "loudness_pass_s": [
+    1.051,
+    1.081,
+    1.085,
+    1.066,
+    1.04
+   ]
+  },
+  "30 s, veryfast": {
+   "seconds": 30.0,
+   "scenes": 8,
+   "preset": "veryfast",
+   "runs": [
+    {
+     "wall_s": 38.067,
+     "cpu_s": 76.82,
+     "peak_mib": 1398.2,
+     "bytes": 22031683
+    },
+    {
+     "wall_s": 39.016,
+     "cpu_s": 78.58,
+     "peak_mib": 1370.2,
+     "bytes": 22030870
+    },
+    {
+     "wall_s": 38.992,
+     "cpu_s": 78.24,
+     "peak_mib": 1298.0,
+     "bytes": 22036182
+    },
+    {
+     "wall_s": 38.769,
+     "cpu_s": 77.85,
+     "peak_mib": 1305.3,
+     "bytes": 22034615
+    },
+    {
+     "wall_s": 36.299,
+     "cpu_s": 72.34,
+     "peak_mib": 1284.2,
+     "bytes": 22048066
+    }
+   ],
+   "loudness_pass_s": [
+    0.57,
+    0.615,
+    0.581,
+    0.573,
+    0.557
+   ]
+  },
+  "picture": {
+   "seconds": 10.0,
+   "scenes": 1,
+   "preset": "medium",
+   "runs": [
+    {
+     "wall_s": 20.509,
+     "cpu_s": 42.79,
+     "peak_mib": 702.1,
+     "bytes": 10775017
+    },
+    {
+     "wall_s": 20.87,
+     "cpu_s": 43.83,
+     "peak_mib": 701.9,
+     "bytes": 10755003
+    },
+    {
+     "wall_s": 21.144,
+     "cpu_s": 44.05,
+     "peak_mib": 701.1,
+     "bytes": 10750392
+    },
+    {
+     "wall_s": 20.963,
+     "cpu_s": 43.65,
+     "peak_mib": 701.1,
+     "bytes": 10782798
+    },
+    {
+     "wall_s": 20.001,
+     "cpu_s": 41.95,
+     "peak_mib": 702.6,
+     "bytes": 10750652
+    }
+   ],
+   "loudness_pass_s": [
+    0.242,
+    0.243,
+    0.24,
+    0.245,
+    0.235
+   ]
+  },
+  "picture, supersample 2": {
+   "seconds": 10.0,
+   "scenes": 1,
+   "preset": "medium",
+   "runs": [
+    {
+     "wall_s": 11.902,
+     "cpu_s": 36.35,
+     "peak_mib": 654.8,
+     "bytes": 10852732
+    },
+    {
+     "wall_s": 11.354,
+     "cpu_s": 35.67,
+     "peak_mib": 653.0,
+     "bytes": 10844926
+    },
+    {
+     "wall_s": 11.998,
+     "cpu_s": 37.02,
+     "peak_mib": 656.2,
+     "bytes": 10833536
+    },
+    {
+     "wall_s": 11.872,
+     "cpu_s": 36.86,
+     "peak_mib": 655.6,
+     "bytes": 10851191
+    },
+    {
+     "wall_s": 11.1,
+     "cpu_s": 34.99,
+     "peak_mib": 650.5,
+     "bytes": 10890717
+    }
+   ],
+   "loudness_pass_s": [
+    0.24,
+    0.225,
+    0.244,
+    0.244,
+    0.236
+   ]
+  },
+  "clip": {
+   "seconds": 10.0,
+   "scenes": 1,
+   "preset": "medium",
+   "runs": [
+    {
+     "wall_s": 10.95,
+     "cpu_s": 38.9,
+     "peak_mib": 673.1,
+     "bytes": 10601824
+    },
+    {
+     "wall_s": 10.693,
+     "cpu_s": 38.01,
+     "peak_mib": 670.9,
+     "bytes": 10575253
+    },
+    {
+     "wall_s": 11.344,
+     "cpu_s": 40.07,
+     "peak_mib": 672.0,
+     "bytes": 10591084
+    },
+    {
+     "wall_s": 11.077,
+     "cpu_s": 39.51,
+     "peak_mib": 671.8,
+     "bytes": 10590621
+    },
+    {
+     "wall_s": 10.593,
+     "cpu_s": 37.77,
+     "peak_mib": 671.3,
+     "bytes": 10579758
+    }
+   ],
+   "loudness_pass_s": [
+    0.238,
+    0.232,
+    0.25,
+    0.24,
+    0.233
+   ]
+  },
+  "colour": {
+   "seconds": 10.0,
+   "scenes": 1,
+   "preset": "medium",
+   "runs": [
+    {
+     "wall_s": 2.179,
+     "cpu_s": 6.19,
+     "peak_mib": 584.1,
+     "bytes": 276996
+    },
+    {
+     "wall_s": 2.132,
+     "cpu_s": 6.03,
+     "peak_mib": 586.3,
+     "bytes": 277988
+    },
+    {
+     "wall_s": 2.21,
+     "cpu_s": 6.2,
+     "peak_mib": 584.6,
+     "bytes": 276449
+    },
+    {
+     "wall_s": 2.244,
+     "cpu_s": 6.31,
+     "peak_mib": 588.8,
+     "bytes": 276977
+    },
+    {
+     "wall_s": 2.114,
+     "cpu_s": 6.05,
+     "peak_mib": 586.6,
+     "bytes": 276897
+    }
+   ],
+   "loudness_pass_s": [
+    0.242,
+    0.232,
+    0.245,
+    0.238,
+    0.235
+   ]
+  }
+ },
+ "ssim": {
+  "30 s": 0.985031,
+  "30 s, veryfast": 0.979528
+ }
+}
