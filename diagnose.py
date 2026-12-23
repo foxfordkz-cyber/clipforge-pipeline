@@ -23,7 +23,7 @@ def scenes(ids, seconds):
                               for n, i in enumerate(ids)], "transitions": [], "subtitles": None}
 
 
-def run(name, doc, change=lambda args: args, show=False):
+def run(name, doc, change=lambda args: args, show=False, keep=None):
     tl = Timeline.model_validate(doc)
     args = change(compile_render(tl, find_media(tl, DEMO)[0], "/tmp/out.mp4"))
     with open("/tmp/log", "w+") as log:
@@ -42,7 +42,10 @@ def run(name, doc, change=lambda args: args, show=False):
         for line in text.splitlines():
             if re.search(r"fmt:|auto_|picking|rror|w:\d+ h:\d+", line):
                 print("     ", line[:230])
+    if keep:
+        out.rename(keep)
     out.unlink(missing_ok=True)
+    return wall
 
 
 def edit(old, new):
@@ -61,24 +64,74 @@ def drop(flag):
     return lambda args: [a for n, a in enumerate(args) if a != flag and args[n - 1] != flag]
 
 
-one = scenes(["title"], 6)
-run("picture", one, show=True)
-for fmt in ("yuv444p", "yuv420p", "gbrp"):
-    run(f"picture, {fmt} after the crop", one, edit(LANCZOS, f"{LANCZOS},format={fmt}"), show=fmt != "gbrp")
-run("picture, format=yuv444p before the upscale", one, edit("[0:v]scale", "[0:v]format=yuv444p,scale"), show=True)
-run("picture, one filter thread", one, before("", "-filter_complex_threads", "1"))
-run("picture, supersample 2", scenes(["title"], 6) | {"scenes": [scenes(["title"], 6)["scenes"][0]
-    | {"motion": demo["scenes"][0]["motion"] | {"supersample": 2}}]})
-run("clip", scenes(["clip"], 6), show=True)
-run("colour", scenes(["end"], 6))
-for n in (4, 8):
-    run(f"{n} pictures of 2 s", scenes(["title"] * n, 2))
-    run(f"{n} pictures of 2 s, yuv444p", scenes(["title"] * n, 2), edit(LANCZOS, f"{LANCZOS},format=yuv444p"))
-    run(f"{n} pictures of 2 s, one filter thread", scenes(["title"] * n, 2), before("", "-filter_complex_threads", "1"))
-    run(f"{n} clips of 2 s", scenes(["clip"] * n, 2))
-    run(f"{n} colours of 2 s", scenes(["end"] * n, 2))
-print("\nsame input twice")
-for name, change in [("demo", lambda a: a), ("demo without a bitrate limit", lambda a: drop("-bufsize")(drop("-maxrate")(a))),
-                     ("demo, x264 with one thread", lambda a: [*a[:-3], "-threads", "1", *a[-3:]])]:
-    for _ in range(3):
-        run(name, demo | {"subtitles": None}, change)
+
+def null(change=lambda args: args):
+    """Filters only: no x264."""
+    def f(args):
+        args = change(args)
+        return [*args[:args.index("-map_metadata")], "-c:v", "wrapped_avframe", "-c:a", "pcm_s16le", "-t", "6", "-f", "null", "-"]
+    return f
+
+
+def crf1(change=lambda args: args):
+    def f(args):
+        args = drop("-bufsize")(drop("-maxrate")(change(args)))
+        args[args.index("-crf") + 1] = "1"
+        args[args.index("-preset") + 1] = "ultrafast"
+        args[args.index("-level:v") + 1] = "5.1"
+        return args
+    return f
+
+
+def decoded_md5(path, stream):
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", path, "-map", f"0:{stream}", "-f", "md5", "-"], capture_output=True, text=True)
+    return r.stdout.strip()
+
+
+def compare(a, b, what):
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostdin", "-i", a, "-i", b, "-lavfi", what, "-an", "-f", "null", "-"],
+                       capture_output=True, text=True)
+    return [line for line in r.stderr.splitlines() if "Parsed_" in line and ("SSIM" in line or "PSNR" in line)][-1][30:]
+
+
+print(re.search(r"model name.*", Path("/proc/cpuinfo").read_text())[0])
+title, clip, pan, end = (scenes([i], 6) for i in ("title", "clip", "pan", "end"))
+no_vignette = title | {"scenes": [{k: v for k, v in title["scenes"][0].items() if k != "fx"}]}
+BG = "scale=1080:1920:force_original_aspect_ratio=increase:flags=bilinear,crop=1080:1920,gblur=sigma=40,eq=brightness=-0.08"
+SMALL = ("scale=270:480:force_original_aspect_ratio=increase:flags=bilinear,crop=270:480,gblur=sigma=10,eq=brightness=-0.08,"
+         "scale=1080:1920:flags=bicubic")
+CROP = "crop=w='min(iw,ih*9/16)':h='min(ih,iw*16/9)',scale=1080:1920:flags=bilinear,gblur=sigma=40,eq=brightness=-0.08"
+TAIL = "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"
+early = edit("vignette=angle=0.7,", f"{TAIL},vignette=angle=0.7,")
+for _ in range(3):
+    print("-- filters only")
+    run("picture", title, null())
+    run("picture, supersample 2", title | {"scenes": [title["scenes"][0] | {"motion": demo["scenes"][0]["motion"] | {"supersample": 2}}]}, null())
+    run("picture without vignette", no_vignette, null())
+    run("picture, vignette on yuv420p", title, null(early))
+    run("pan", pan, null())
+    run("clip", clip, null())
+    run("clip, crop before scale", clip, null(edit(BG, CROP)))
+    run("clip, blur at a quarter of the size", clip, null(edit(BG, SMALL)))
+    run("clip, cover", clip | {"scenes": [clip["scenes"][0] | {"fit": "cover"}]}, null())
+    run("colour", end, null())
+    print("-- with x264")
+    run("picture", title)
+    run("picture without vignette", no_vignette)
+    run("picture, vignette on yuv420p", title, early)
+    run("clip", clip)
+    run("clip, blur at a quarter of the size", clip, edit(BG, SMALL))
+print("-- same picture?")
+run("clip", clip, crf1(), keep="/tmp/a.mp4")
+run("clip, small blur", clip, crf1(edit(BG, SMALL)), keep="/tmp/b.mp4")
+print(compare("/tmp/a.mp4", "/tmp/b.mp4", "ssim"), "|", compare("/tmp/a.mp4", "/tmp/b.mp4", "psnr"))
+run("picture", title, crf1(), keep="/tmp/a.mp4")
+run("picture, early", title, crf1(early), keep="/tmp/b.mp4")
+print(compare("/tmp/a.mp4", "/tmp/b.mp4", "ssim"), "|", compare("/tmp/a.mp4", "/tmp/b.mp4", "psnr"))
+run("picture again", title, crf1(), keep="/tmp/b.mp4")
+print(compare("/tmp/a.mp4", "/tmp/b.mp4", "ssim"), "|", compare("/tmp/a.mp4", "/tmp/b.mp4", "psnr"))
+print("-- what differs between two runs")
+for name, doc in (("demo", demo | {"subtitles": None}), ("picture", title), ("clip", clip), ("pan", pan), ("colour", end)):
+    for _ in range(2):
+        run(name, doc, crf1(), keep="/tmp/c.mp4")
+        print("    video", decoded_md5("/tmp/c.mp4", "v"), " audio", decoded_md5("/tmp/c.mp4", "a"))
