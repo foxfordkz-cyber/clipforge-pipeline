@@ -1,13 +1,27 @@
 # clipforge-pipeline — Worker Architecture
 
-Status: design v1.0 · Applies to: `clipforge-pipeline` renderer `>=1.0` · Companion docs: `TIMELINE_SPEC.md`, `BENCHMARK_PLAN.md`
+Status: design, partly implemented (see the table below) · Companion docs: `TIMELINE_SPEC.md`, `BENCHMARK_PLAN.md`
 
-This document decides how render jobs are queued, executed, observed and cleaned up. It defines one
-`QueueBackend` interface with two implementations:
+| Part of this design | In this repository |
+|---|---|
+| SQLite queue, leases, cancel, event log (§5 enforcement, §6 leases, §7.2) | yes, `clipforge.queue.sqlite_queue` |
+| FFmpeg runner: timeouts, stall watchdog, group kill (§9, down to "Exit status") | yes, `clipforge.ffmpeg.runner`, POSIX only |
+| Worker loop: attempt directories, atomic publish, janitor (§8) | yes, `clipforge.worker.loop` |
+| Error classes and growing backoff (§6) | partly: every error except `ValueError` is retried after a fixed 10 s |
+| `QueueBackend` protocol and `make_backend()` (§4) | no: `SQLiteQueue` has the same operations with simpler signatures |
+| `idempotency_key()` (§5) | no: the caller passes the key |
+| HTTP and WebSocket API, `clipforge serve / worker / render`, `CLIPFORGE_*` settings, SIGTERM handling, Docker image, Compose file | no |
+| ARQ/Redis backend (Appendix D) | no: a sketch that has never been run |
+
+The rest of this document describes the whole design in the present tense, including the parts that do
+not exist yet.
+
+It decides how render jobs are queued, executed, observed and cleaned up, with one `QueueBackend`
+interface and two implementations:
 
 | Mode | When | Dependencies | Backend |
 |---|---|---|---|
-| **local** (default) | `pip install clipforge-pipeline && clipforge serve` on a laptop, CI, tests | none beyond the Python stdlib + ffmpeg | SQLite (WAL) file + asyncio, worker runs in the API process or as a second process |
+| **local** (default) | `clipforge serve` on a laptop, CI, tests | none beyond the Python stdlib + ffmpeg | SQLite (WAL) file + asyncio, worker runs in the API process or as a second process |
 | **production** | `docker compose up` | Redis 7+ | ARQ on Redis, N worker containers |
 
 The mode is chosen by one setting:
@@ -16,10 +30,6 @@ The mode is chosen by one setting:
 CLIPFORGE_QUEUE_URL=sqlite:///./.clipforge/queue.db   # default when unset
 CLIPFORGE_QUEUE_URL=redis://redis:6379/0              # docker-compose.yml sets this
 ```
-
-Everything in Appendix A–C (SQLite queue, FFmpeg runner, worker loop) was executed and tested in this
-environment; the test results are in §11. The ARQ adapter in Appendix D is a sketch written against ARQ's
-documented API and was **not** executed here (no Redis server was available).
 
 ---
 
@@ -34,7 +44,7 @@ documented API and was **not** executed here (no Redis server was available).
 | R5 | Bounded resource use | One broken input (an endless stream, a corrupted file, a filtergraph that never terminates) must not pin a worker forever or leave orphan `ffmpeg` processes. |
 | R6 | No garbage | Per-job temp dirs (decoded intermediates, `.ass` files, loudness pass output) are removed on every exit path, including worker crashes. |
 | R7 | Asyncio-native | The API (FastAPI/Starlette WebSocket) and the worker share one async codebase; no thread-per-job model. |
-| R8 | Permissive licensing | The project is MIT/Apache-2.0; hard dependencies should be too. |
+| R8 | Permissive licensing | Hard dependencies should be MIT or Apache-2.0, so that they do not limit how the project can be licensed. |
 
 Render jobs are **few and long** (seconds to minutes each, single-digit jobs/second at most). Queue
 throughput, latency in microseconds, and exotic routing do not matter. Correct cancellation, timeouts
@@ -112,7 +122,7 @@ The `QueueBackend` contract in §4 is written so that this swap changes no calle
 
 **Concurrency default = 1 render per worker.** One render's peak memory grows with the number of scenes
 (the benchmark pilot measured 1.1 GB for 15 s and 2.6–3.0 GB for 60 s timelines), so one render per
-container keeps `mem_limit` predictable. Scale by adding worker containers, each with a CPU and memory
+container keeps `mem_limit` predictable. (The pilot figures here and in §7 and §9 cannot be reproduced yet; see `BENCHMARK_PLAN.md` §8.) Scale by adding worker containers, each with a CPU and memory
 limit (§9). The pilot also showed that Ken Burns-heavy timelines keep only about 2.2 of 4 cores busy, because
 `zoompan` runs on one thread, while clip-based timelines use about 3.4. Two concurrent renders per 4-core
 container may therefore raise throughput for image-heavy workloads; that is untested, and `BENCHMARK_PLAN.md`
@@ -257,9 +267,11 @@ Lease and heartbeat (SQLite mode; ARQ mode uses ARQ's own in-progress key and `j
 
 * `lease_seconds = 60`, heartbeat every `lease/3 = 20 s`.
 * `heartbeat()` returns `False` if the job was cancelled or the lease was taken by another worker; the worker
-  then cancels its render task, which kills FFmpeg (Appendix B).
+  then cancels its render task, which kills FFmpeg (Appendix B), and goes on with other jobs.
+* The `SQLiteQueue` instance is the lease owner. Each worker slot has its own instance, so two slots of one
+  process cannot mistake each other's lease for their own.
 * A worker that dies (OOM-kill, `docker kill`) stops heartbeating; the next `claim()` by any worker moves the job
-  back to `queued` (or to `failed` when `attempts == max_attempts`).
+  back to `queued` (or to `failed` when `attempts == max_attempts`, or to `cancelled` if a cancel was requested).
 
 ---
 
@@ -276,7 +288,7 @@ Every event is a JSON object with a per-job `seq` assigned by the EventBus:
 
 | `type` | Fields | Emitted |
 |---|---|---|
-| `state` | `state` ∈ queued/running/succeeded/failed/cancelled/retrying, `error?`, `output?` | On every transition |
+| `state` | `state` ∈ queued/running/succeeded/failed/cancelled/retrying, `error?`, `output?` | On every transition, in the same transaction as the state change |
 | `stage` | `stage` ∈ `validate`, `probe`, `loudness_measure`, `render`, `finalize` | When a stage starts |
 | `progress` | `stage`, `fraction` (0–1, whole job), `out_time_s`, `total_s`, `speed`, `eta_s` | ≤ 4 per second |
 | `warning` | `code`, `message` (e.g. `optional_audio_missing`, TIMELINE_SPEC §5.4.5) | As they occur |
@@ -330,7 +342,8 @@ proxies that block WebSockets; `Last-Event-ID` carries `seq`.
 
 ## 9. FFmpeg subprocess safeguards
 
-Implemented in Appendix B (`run_ffmpeg`) and tested in §11.
+The rows down to "Exit status" are implemented in Appendix B (`run_ffmpeg`) and tested (§11). The rest belong to the
+container setup and signal handling, which do not exist yet.
 
 | Safeguard | How |
 |---|---|
@@ -348,7 +361,7 @@ Implemented in Appendix B (`run_ffmpeg`) and tested in §11.
 | PID 1 | `init: true` in Compose so zombie processes are reaped and signals are forwarded |
 | Graceful shutdown | `stop_grace_period` ≥ kill grace + 10 s; the worker stops claiming on `SIGTERM`, lets the running job's lease expire, and the job is retried elsewhere |
 
-### 9.1 Docker Compose (production mode)
+### 9.1 Docker Compose (production mode, planned)
 
 ```yaml
 # docker-compose.yml
@@ -391,7 +404,7 @@ volumes: {redis-data: {}, assets: {}, out: {}, tmp: {}}
 memory pressure. The `tmp` volume is per-host and private to workers; `out` must be shared with the API
 (local volume on one host, an object-store upload in `finalize` on many hosts).
 
-### 9.2 Local mode
+### 9.2 Local mode (planned commands)
 
 ```bash
 clipforge serve                # API + one in-process worker coroutine, sqlite:///./.clipforge/queue.db
@@ -421,25 +434,17 @@ filesystem.
 
 ---
 
-## 11. What was tested
+## 11. What is tested
 
-Run in this environment (Python 3.13, SQLite 3.45.1, FFmpeg 6.1.1, 4 vCPU); the test code is in Appendix E:
+CI runs these on Linux with the FFmpeg that Ubuntu ships. The Windows job runs everything that does not need FFmpeg.
 
-| Test | Result |
+| Test file | What it shows |
 |---|---|
-| 300 concurrent `enqueue` calls over 100 distinct keys | Exactly 100 jobs created; every duplicate returned the existing job ID |
-| 8 concurrent async workers draining 100 jobs | Every job claimed exactly once (100 claims, 100 distinct IDs) |
-| Enqueue a key whose job already succeeded | Returned the succeeded job, `created=false` |
-| Lease expiry (lease 2 s, worker "dies") | Job re-queued with `attempts=2`; after the second expiry with `max_attempts=2` it became `failed`; a new enqueue with the same key then created a fresh job |
-| Cancel a running job | Next `heartbeat()` returned `False` |
-| `run_ffmpeg` normal render (4 s lavfi) | Progress callback reached fraction 0.99, `progress=end` seen |
-| Wall-clock timeout 3 s on an endless `-re` source | `FFmpegTimeout` after 3.1 s; `pgrep` found no surviving ffmpeg |
-| Stall watchdog 3 s on a FIFO that never delivers data | `FFmpegTimeout("no progress")` after 5.0 s; process group killed |
-| Task cancellation during a render | ffmpeg gone 0.5 s after `task.cancel()` |
-| Non-existent input | `FFmpegError` with non-zero code and the file name in the stderr tail |
-| End-to-end worker loop (2 slots): one 3 s 1080×1920 render + one 60 s real-time render cancelled after 3 s | First job `succeeded`, output published as `{key}.mp4`; second `cancelled` with events `running → cancelled`; no temp dirs left; no ffmpeg left |
+| `tests/test_queue.py` | 300 concurrent `enqueue` calls over 100 keys create exactly 100 jobs, and 8 concurrent workers claim each once. A succeeded key returns the existing job. An expired lease re-queues the job until its attempts run out, and the key can then be used again. A cancelled job ends as `cancelled` even if its worker dies or its render fails first. Every state change leaves an event. |
+| `tests/test_runner.py` | Progress reaches the end. The wall-clock timeout, the stall watchdog (on a FIFO that never delivers data) and task cancellation each leave no FFmpeg process behind. A failure carries the end of stderr. |
+| `tests/test_worker.py` | With 2 slots, one 1080x1920 test pattern is rendered and published and one is cancelled, and no temp directory or FFmpeg process is left. A final failure is reported as `failed`, not `retrying`. A worker that loses a lease stops that render and goes on with other jobs. Shutdown works while a cancelled render is being killed. |
 
-Not tested here: the ARQ adapter (Appendix D) and anything that needs a running Redis or Docker daemon.
+Not tested: a real timeline (there is no compiler), the ARQ adapter (Appendix D), and anything that needs Redis or Docker.
 
 ---
 

@@ -1,6 +1,6 @@
 # clipforge-pipeline: Timeline Specification v1.0
 
-Status: draft for implementation · Target: FFmpeg 6.1 / 7.x with `--enable-libass` · Output: vertical 9:16, 1080x1920 (720x1280 preview), 30 or 60 fps, H.264/AAC MP4
+Status: the models and validation (sections 1-3) are implemented and tested. The compiler (section 5) is specified but not in this repository, so nothing here renders a timeline yet · Target: FFmpeg 6.1 / 7.x with `--enable-libass` · Output: vertical 9:16, 1080x1920 (720x1280 preview), 30 or 60 fps, H.264/AAC MP4
 
 A timeline is one JSON document that fully describes a render. The renderer is a pure function
 `render(timeline, asset_root) -> video.mp4`: the same timeline plus the same asset bytes plus the same renderer version produce the same output, and that triple is the job's idempotency key (see `WORKER_ARCHITECTURE.md`).
@@ -14,7 +14,7 @@ Contents
 5. FFmpeg compilation: exact filtergraph formulas
    5.1 Scene normalisation · 5.2 Ken Burns (`zoompan`) without jitter · 5.3 `xfade` offsets across N scenes · 5.4 Audio: ducking and `loudnorm` · 5.5 Subtitles: ASS karaoke and `ass=` in Docker · 5.6 Encoder settings
 6. A complete compiled example
-7. What was verified, and how
+7. What was verified, and how (7.1 by tests here · 7.2 while drafting, not reproducible)
 8. Appendix A: Pydantic v2 models (normative)
 9. Appendix B: JSON Schema (generated from Appendix A)
 
@@ -29,7 +29,7 @@ Contents
 | Coordinates | Pixels on the canvas, origin top-left, `x` right, `y` down. ASS uses the same space because `PlayResX/PlayResY` = canvas size. |
 | Normalised points | `focus.x`, `focus.y` in `[0,1]` of the (fitted) source frame. |
 | Colour | `#RRGGBB` or `#RRGGBBAA`, where `AA` is **opacity** (`FF` = opaque). The ASS writer converts to `&HAABBGGRR` with **inverted** alpha (ASS `00` = opaque). |
-| Paths | Relative to the job's asset root; absolute paths and `..` are rejected, so a timeline can never read outside its sandbox. |
+| Paths | Relative to the job's asset root; absolute paths, `..`, `:`, backslashes and control characters are rejected. `:` would name an FFmpeg protocol (`file:`, `http:`, `concat:`) or a Windows drive. The check does not look at symbolic links, so the renderer must also resolve the path and confirm that it is still under the root. |
 | Loudness | LUFS / dBTP / LU as in EBU R128 and ITU-R BS.1770. |
 | Versioning | `schema_version` is a string literal. Additive, optional fields bump the minor version; anything else bumps the major. |
 
@@ -127,9 +127,9 @@ These live in `@model_validator`s (Appendix A). A JSON-Schema-only client (an ed
 4. A transition joins **consecutive** scenes, at most once per pair. `cut` ⇒ `duration == 0`; any other type ⇒ `duration ≥ 1/fps`.
 5. **Overlap rule:** for every scene *k*, `t_in(k) + t_out(k) ≤ d_k − 1/fps`. Each scene keeps at least one frame that belongs to no transition, so two `xfade`s never compete for the same frames.
 6. `ducking.under` refers to existing tracks; a track cannot duck under itself; ducking is only allowed on `music`/`ambient`.
-7. Audio fades fit inside the clip.
+7. Audio fades fit inside the clip, if the track sets `duration`. Without it the clip length is known only after probing the file, so the renderer must check.
 8. Subtitle segments are sorted and non-overlapping; words are sorted, non-overlapping and inside their segment; no segment ends after the timeline.
-9. Callouts end after they start and inside their scene.
+9. Callouts start and end inside their scene, and end after they start.
 10. 1080x1920 at 60 fps with libx264 needs level ≥ 4.2. 1080x1920 is 8160 macroblocks; levels 4.0/4.1 allow 245,760 MB/s, which is 30.1 fps at that size, while 4.2 allows 522,240 MB/s.
 
 Asset checks (file exists, decodable, has the stream the scene needs) run in the worker after download, not in the model, because they need I/O.
@@ -155,6 +155,8 @@ For 720x1280 every value scales by 2/3.
 **Re-checking.** Platform UIs change several times a year. Re-measure against the official templates (TikTok Ads Manager "safe zone" download; Google's universal safe-zone overlays; Meta's ads guide) when a platform redesigns, and update the `SAFE_ZONES_1080` table. The rest of the pipeline reads it from that one place.
 
 ## 5. FFmpeg compilation: exact filtergraph formulas
+
+This section is the specification for a compiler that is not in this repository. Where it says "measured", "seen in testing" or "the render", it refers to the drafting runs in section 7.2, which cannot be reproduced from here.
 
 Notation: `W x H` canvas, `F` fps, `d_k` duration of scene *k* in seconds, `D_k = round(d_k · F)` frames, `t_k` overlap between scene *k* and *k+1* (0 for a cut), `N` scenes, `T` total output length.
 
@@ -452,7 +454,7 @@ COPY assets/fonts/ /usr/local/share/fonts/clipforge/
 RUN fc-cache -f && fc-list : family | sort -u > /usr/local/share/fonts/clipforge/INSTALLED.txt
 ```
 
-Rules the worker enforces:
+Rules for the renderer (not implemented yet):
 1. Before rendering, resolve every `font_family` in the timeline with `fc-match -f '%{family}' "<family>"`. If the match is not the requested family, fail validation with a clear message ("font 'Inter' not installed; got 'DejaVu Sans'"), unless the style sets `font_file`, which is copied into the job's `fontsdir`.
 2. Ship fonts with **wide Cyrillic coverage** as defaults. Inter, DejaVu and Noto Sans all cover Russian and the Kazakh letters Ә Ғ Қ Ң Ө Ұ Ү Һ І (checked with `fc-list ':charset=04d9 049b 0493'`). The stress template renders them.
 3. The job's `fontsdir` is always passed, even if empty, so per-job fonts never require a cache rebuild.
@@ -507,11 +509,22 @@ Inputs: `-i 00_hook.png -i 01_point_ratio.png -i 02_point_fps.png -i 03_point_lo
 
 ## 7. What was verified, and how
 
+### 7.1 By tests in this repository
+
+`tests/test_timeline.py`, run by CI, checks that:
+
+* the published JSON Schema is valid Draft 2020-12 and is exactly what the models generate;
+* all five templates pass both the schema and the models, and have the length in the table below and 642, 888, 1314, 936 and 1200 frames, in the order of the table;
+* the `xfade` offsets of `educational_explainer` are those worked out in 5.3, and the scene starts of `travel_cinematic_broll` fall on beats 0, 4, 8, 10, 12, 16, 24, 32, 34, 36, 40 and 44;
+* timelines that break the rules in section 3 are rejected with a message about the broken rule.
+
+### 7.2 While drafting (not reproducible from this repository)
+
+The rest of this section records runs made while the specification was written, with a draft compiler and synthetic assets that were not kept. Treat these figures as notes that guided the design, not as results: they have to be measured again once the compiler exists.
+
 Environment: FFmpeg **6.1.1** (Ubuntu build with libass, libfreetype, libfontconfig, libfribidi, libharfbuzz), Python 3.13, Pydantic 2.13.5, jsonschema 4.26 (Draft 2020-12), 4 vCPU / 15 GB RAM, no GPU. Assets were synthetic: `testsrc2` images and clips at the aspect ratios each template needs, band-limited gated noise as a speech stand-in (2.6 s on, 1.4 s off), synthesised tones as music.
 
-**Schema and models.** The JSON Schema (Appendix B) passes `Draft202012Validator.check_schema`. All five templates in `templates/` validate against it with 0 errors and against the Pydantic models in Appendix A. Negative cases checked during development: overlapping caption segments, a caption segment ending after the timeline, a callout longer than its scene, transitions between non-consecutive scenes, `cut` with a non-zero duration, a scene too short for its incoming and outgoing transitions, `duration_beats` without a `beat_grid`, ducking that names a missing track, and 1080p60 libx264 at level 4.1; each is rejected with a message naming the field.
-
-**Renders.** Each template was compiled by a reference implementation of section 5 and rendered end to end with FFmpeg 6.1.1, two-pass loudness included. All five exited with code 0, produced 1080x1920 H.264 High with bt709 tags, and their container duration equals the computed `T` exactly.
+**Renders.** Each template was compiled by the draft implementation of section 5 and rendered end to end with FFmpeg 6.1.1, two-pass loudness included. All five exited with code 0, produced 1080x1920 H.264 High with bt709 tags, and their container duration equals the computed `T` exactly.
 
 | Template | fps / level | T (s) | Integrated | True peak | Total bitrate | Render time (4 vCPU) |
 |---|---|---|---|---|---|---|
@@ -525,11 +538,9 @@ Bitrates and loudness in the table are from the final renders, after the frame f
 
 **Frame counts.** The benchmark's frame check (BENCHMARK_PLAN §8) found that timelines ending on an image scene came out one frame short (`dark_folklore_story` 1199 of 1200 frames, `stress_test_edge_cases` 641 of 642), because the `fps` filter drops `zoompan`'s last frame. After the `d = D + 1` fix in 5.2, every template re-rendered with exactly `round(T × fps)` frames: 642, 888, 1314, 936 and 1200 for the stress test, explainer, tech demo, travel and folklore templates, with loudness and bitrate unchanged.
 
-**Visual checks** (frame strips extracted at scene midpoints and at transition midpoints): karaoke fill and sweep colours, `active_word` yellow, `word_pop` scaling, Cyrillic and Kazakh glyphs (Ә Ғ Қ Ң Ө Ұ Ү Һ І), literal `{json}` and `C:\new\path`, `blur_pad` backgrounds, `contain` bars, vignette, grade and grain, the travel dissolve, and the lowest caption pixel at about y 1248 (`composite`) and y 1260 (`tiktok`). Two defects found this way were fixed before release: a 26-character hyphenated token ran off-screen (now split, 5.5.4), and non-monospace callouts were stuck at the callout style's size (now `Callout.font_size`).
+**Visual checks** (frame strips extracted at scene midpoints and at transition midpoints): karaoke fill and sweep colours, `active_word` yellow, `word_pop` scaling, Cyrillic and Kazakh glyphs (Ә Ғ Қ Ң Ө Ұ Ү Һ І), literal `{json}` and `C:\new\path`, `blur_pad` backgrounds, `contain` bars, vignette, grade and grain, the travel dissolve, and the lowest caption pixel at about y 1248 (`composite`) and y 1260 (`tiktok`). Two defects found this way were fixed in the draft compiler: a 26-character hyphenated token ran off-screen (now split, 5.5.4), and non-monospace callouts were stuck at the callout style's size (now `Callout.font_size`).
 
 **Missing optional audio.** The stress template's voiceover file does not exist and has `required: false`; the render logged the warning and substituted `anullsrc`, and the music ducking chain still linked.
-
-**Beat sync.** In `travel_cinematic_broll`, every scene start falls on the 100 BPM grid: beats 0, 4, 8, 10, 12, 16, 24, 32, 34, 36, 40, 44.
 
 **Ken Burns jitter.** A 3 px white line on a 2160x3840 frame was tracked through a 5 s linear zoom 1.0→1.1 (150 frames at 30 fps), and its sub-pixel centroid was compared with the ideal path:
 
