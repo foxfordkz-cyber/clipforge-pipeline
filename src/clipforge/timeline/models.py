@@ -37,8 +37,10 @@ AssetPath = Annotated[
     Field(
         min_length=1,
         max_length=1024,
-        pattern=r"^(?!/)(?!.*\.\.)[^\x00]+$",
-        description="Path relative to the job's asset root. No absolute paths, no '..'.",
+        # ':' would let a path name an FFmpeg protocol (file:, http:, concat:) or a Windows drive
+        pattern=r"^(?!/)(?![\s\S]*(?:\.\.|[\x00-\x1f\\:]))[\s\S]+$",
+        description="Path relative to the job's asset root, with '/' separators. "
+        "No absolute paths, '..', ':', backslashes or control characters.",
     ),
 ]
 
@@ -474,9 +476,10 @@ class Timeline(Strict):
                     raise ValueError(f"subtitle segment ending at {seg.end}s is past the timeline end {total:.3f}s")
         for k, s in enumerate(self.scenes):
             for c in s.callouts:
-                if c.end is not None and c.end <= c.start:
+                end = d[k] if c.end is None else c.end
+                if end <= c.start:
                     raise ValueError(f"scene '{s.id}': callout end must be after start")
-                if (c.end or d[k]) > d[k] + 1e-6:
+                if end > d[k] + 1e-6:
                     raise ValueError(f"scene '{s.id}': callout runs past the scene")
         return self
 
@@ -485,6 +488,6 @@ def json_schema() -> dict:
     schema = Timeline.model_json_schema()
     return {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "$id": "https://github.com/clipforge-pipeline/clipforge-pipeline/schema/timeline-1.0.json",
+        "$id": "https://raw.githubusercontent.com/foxfordkz-cyber/clipforge-pipeline/main/schema/timeline-1.0.schema.json",
         **schema,
     }

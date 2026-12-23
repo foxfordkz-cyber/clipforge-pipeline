@@ -1,4 +1,8 @@
-"""Zero-dependency SQLite job queue (reference implementation for WORKER_ARCHITECTURE.md)."""
+"""Zero-dependency SQLite job queue (design: WORKER_ARCHITECTURE.md).
+
+Every state change and its event are written in one transaction, so a client that follows the
+events always sees how a job ended.
+"""
 from __future__ import annotations
 
 import asyncio
@@ -41,6 +45,11 @@ CREATE TABLE IF NOT EXISTS job_events (
 );
 """
 
+# A running job lost its worker, or its attempt failed and may be retried. SQLite evaluates this on
+# the row before the update.
+AFTER_ATTEMPT = ("CASE WHEN cancel_requested THEN 'cancelled' WHEN attempts >= max_attempts THEN 'failed'"
+                 " ELSE 'queued' END")
+
 
 @dataclass
 class Job:
@@ -53,6 +62,8 @@ class Job:
 
 
 class SQLiteQueue:
+    """The instance is the lease owner: give each worker slot its own, or slots cannot tell their leases apart."""
+
     def __init__(self, path: str, lease_seconds: float = 60.0):
         self.path, self.lease_seconds = path, lease_seconds
         self.owner = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:6]}"
@@ -80,6 +91,17 @@ class SQLiteQueue:
         finally:
             con.close()
 
+    @staticmethod
+    def _add_event(con: sqlite3.Connection, job_id: str, event: dict) -> int:
+        seq = con.execute("SELECT COALESCE(MAX(seq),0)+1 FROM job_events WHERE job_id=?", (job_id,)).fetchone()[0]
+        now = time.time()
+        con.execute("INSERT INTO job_events VALUES (?,?,?,?)", (job_id, seq, json.dumps({"ts": now, **event}), now))
+        return seq
+
+    def _add_state(self, con: sqlite3.Connection, job_id: str, state: str, **fields: Any) -> None:
+        fields = {k: v for k, v in fields.items() if v is not None}
+        self._add_event(con, job_id, {"type": "state", "state": state, **fields})
+
     # ---------------- producer side ----------------
     def _enqueue(self, key: str, payload: dict, max_attempts: int, priority: int) -> Job:
         now = time.time()
@@ -94,6 +116,7 @@ class SQLiteQueue:
                 (jid, key, "queued", json.dumps(payload), priority, max_attempts, now, now, now),
             ).fetchone()
             if row:
+                self._add_state(con, jid, "queued")
                 return Job(jid, key, "queued", payload, 0, created=True)
             r = con.execute(
                 "SELECT id, state, payload, attempts FROM jobs WHERE idempotency_key=? "
@@ -110,20 +133,24 @@ class SQLiteQueue:
         now = time.time()
 
         def fn(con):
-            # 1) recover expired leases (crashed worker) -> back to queue, or fail if out of attempts
-            con.execute(
-                "UPDATE jobs SET state = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,"
-                " error = CASE WHEN attempts >= max_attempts THEN 'lease expired (worker lost)' ELSE error END,"
-                " lease_owner=NULL, lease_expires=NULL, updated_at=? "
-                "WHERE state='running' AND lease_expires < ?", (now, now))
+            # 1) recover expired leases (crashed worker)
+            lost = "lease expired (worker lost)"
+            for jid, state, attempt in con.execute(
+                    f"UPDATE jobs SET state = {AFTER_ATTEMPT}, error=?, lease_owner=NULL, lease_expires=NULL,"
+                    " updated_at=? WHERE state='running' AND lease_expires < ? RETURNING id, state, attempts",
+                    (lost, now, now)).fetchall():
+                self._add_state(con, jid, "retrying" if state == "queued" else state, attempt=attempt, error=lost)
             # 2) claim one ready job atomically
             r = con.execute(
                 "UPDATE jobs SET state='running', attempts=attempts+1, lease_owner=?, lease_expires=?, updated_at=? "
-                "WHERE id = (SELECT id FROM jobs WHERE state='queued' AND run_after <= ? AND cancel_requested=0 "
+                "WHERE id = (SELECT id FROM jobs WHERE state='queued' AND run_after <= ? "
                 "            ORDER BY priority DESC, created_at LIMIT 1) "
                 "RETURNING id, idempotency_key, payload, attempts",
                 (self.owner, now + self.lease_seconds, now, now)).fetchone()
-            return Job(r[0], r[1], "running", json.loads(r[2]), r[3]) if r else None
+            if not r:
+                return None
+            self._add_state(con, r[0], "running", attempt=r[3])
+            return Job(r[0], r[1], "running", json.loads(r[2]), r[3])
 
         return self._tx(fn)
 
@@ -146,31 +173,43 @@ class SQLiteQueue:
         return await asyncio.to_thread(self._heartbeat, job_id)
 
     def _finish(self, job_id: str, state: str, result: Any = None, error: str | None = None,
-                retry_in: float | None = None) -> None:
+                retry_in: float | None = None) -> Optional[str]:
         now = time.time()
 
         def fn(con):
             if retry_in is not None:
-                con.execute(
-                    "UPDATE jobs SET state = CASE WHEN attempts >= max_attempts THEN 'failed' ELSE 'queued' END,"
+                row = con.execute(
+                    f"UPDATE jobs SET state = {AFTER_ATTEMPT},"
                     " run_after=?, error=?, lease_owner=NULL, lease_expires=NULL, updated_at=? "
-                    "WHERE id=? AND lease_owner=?", (now + retry_in, error, now, job_id, self.owner))
+                    "WHERE id=? AND lease_owner=? RETURNING state, attempts",
+                    (now + retry_in, error, now, job_id, self.owner)).fetchone()
             else:
-                con.execute(
+                row = con.execute(
                     "UPDATE jobs SET state=?, result=?, error=?, lease_owner=NULL, lease_expires=NULL, updated_at=? "
-                    "WHERE id=? AND lease_owner=?",
-                    (state, json.dumps(result) if result is not None else None, error, now, job_id, self.owner))
+                    "WHERE id=? AND lease_owner=? RETURNING state, attempts",
+                    (state, json.dumps(result) if result is not None else None, error, now, job_id,
+                     self.owner)).fetchone()
+            if not row:
+                return None
+            new, attempt = row
+            self._add_state(con, job_id, "retrying" if new == "queued" else new, attempt=attempt,
+                            error=error and error[-500:],
+                            output=result.get("output") if isinstance(result, dict) else None)
+            return new
 
-        self._tx(fn)
+        return self._tx(fn)
 
-    async def finish(self, job_id: str, state: str, **kw) -> None:
-        await asyncio.to_thread(self._finish, job_id, state, **kw)
+    async def finish(self, job_id: str, state: str, **kw) -> Optional[str]:
+        """End this attempt. Returns the job's new state, or None if the lease was lost and nothing changed."""
+        return await asyncio.to_thread(self._finish, job_id, state, **kw)
 
     def _cancel(self, job_id: str) -> str:
         now = time.time()
 
         def fn(con):
-            con.execute("UPDATE jobs SET state='cancelled', updated_at=? WHERE id=? AND state='queued'", (now, job_id))
+            if con.execute("UPDATE jobs SET state='cancelled', updated_at=? WHERE id=? AND state='queued'",
+                           (now, job_id)).rowcount:
+                self._add_state(con, job_id, "cancelled")
             con.execute("UPDATE jobs SET cancel_requested=1, updated_at=? WHERE id=? AND state='running'", (now, job_id))
             return con.execute("SELECT state FROM jobs WHERE id=?", (job_id,)).fetchone()[0]
 
@@ -180,12 +219,7 @@ class SQLiteQueue:
         return await asyncio.to_thread(self._cancel, job_id)
 
     def _append_event(self, job_id: str, event: dict) -> int:
-        def fn(con):
-            seq = con.execute("SELECT COALESCE(MAX(seq),0)+1 FROM job_events WHERE job_id=?", (job_id,)).fetchone()[0]
-            con.execute("INSERT INTO job_events VALUES (?,?,?,?)", (job_id, seq, json.dumps(event), time.time()))
-            return seq
-
-        return self._tx(fn)
+        return self._tx(lambda con: self._add_event(con, job_id, event))
 
     async def append_event(self, job_id: str, event: dict) -> int:
         return await asyncio.to_thread(self._append_event, job_id, event)

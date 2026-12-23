@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/clipforge-pipeline/clipforge-pipeline/schema/timeline-1.0.json",
+  "$id": "https://raw.githubusercontent.com/foxfordkz-cyber/clipforge-pipeline/main/schema/timeline-1.0.schema.json",
   "$defs": {
     "AudioTrack": {
       "additionalProperties": false,
@@ -22,10 +22,10 @@
           "type": "string"
         },
         "src": {
-          "description": "Path relative to the job's asset root. No absolute paths, no '..'.",
+          "description": "Path relative to the job's asset root, with '/' separators. No absolute paths, '..', ':', backslashes or control characters.",
           "maxLength": 1024,
           "minLength": 1,
-          "pattern": "^(?!/)(?!.*\\.\\.)[^\\x00]+$",
+          "pattern": "^(?!/)(?![\\s\\S]*(?:\\.\\.|[\\x00-\\x1f\\\\:]))[\\s\\S]+$",
           "title": "Src",
           "type": "string"
         },
@@ -705,10 +705,10 @@
           "type": "string"
         },
         "src": {
-          "description": "Path relative to the job's asset root. No absolute paths, no '..'.",
+          "description": "Path relative to the job's asset root, with '/' separators. No absolute paths, '..', ':', backslashes or control characters.",
           "maxLength": 1024,
           "minLength": 1,
-          "pattern": "^(?!/)(?!.*\\.\\.)[^\\x00]+$",
+          "pattern": "^(?!/)(?![\\s\\S]*(?:\\.\\.|[\\x00-\\x1f\\\\:]))[\\s\\S]+$",
           "title": "Src",
           "type": "string"
         },
@@ -1015,10 +1015,10 @@
         "font_file": {
           "anyOf": [
             {
-              "description": "Path relative to the job's asset root. No absolute paths, no '..'.",
+              "description": "Path relative to the job's asset root, with '/' separators. No absolute paths, '..', ':', backslashes or control characters.",
               "maxLength": 1024,
               "minLength": 1,
-              "pattern": "^(?!/)(?!.*\\.\\.)[^\\x00]+$",
+              "pattern": "^(?!/)(?![\\s\\S]*(?:\\.\\.|[\\x00-\\x1f\\\\:]))[\\s\\S]+$",
               "type": "string"
             },
             {
@@ -1231,10 +1231,10 @@
         "file": {
           "anyOf": [
             {
-              "description": "Path relative to the job's asset root. No absolute paths, no '..'.",
+              "description": "Path relative to the job's asset root, with '/' separators. No absolute paths, '..', ':', backslashes or control characters.",
               "maxLength": 1024,
               "minLength": 1,
-              "pattern": "^(?!/)(?!.*\\.\\.)[^\\x00]+$",
+              "pattern": "^(?!/)(?![\\s\\S]*(?:\\.\\.|[\\x00-\\x1f\\\\:]))[\\s\\S]+$",
               "type": "string"
             },
             {
@@ -1439,10 +1439,10 @@
           "type": "string"
         },
         "src": {
-          "description": "Path relative to the job's asset root. No absolute paths, no '..'.",
+          "description": "Path relative to the job's asset root, with '/' separators. No absolute paths, '..', ':', backslashes or control characters.",
           "maxLength": 1024,
           "minLength": 1,
-          "pattern": "^(?!/)(?!.*\\.\\.)[^\\x00]+$",
+          "pattern": "^(?!/)(?![\\s\\S]*(?:\\.\\.|[\\x00-\\x1f\\\\:]))[\\s\\S]+$",
           "title": "Src",
           "type": "string"
         },

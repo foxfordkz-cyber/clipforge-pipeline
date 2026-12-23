@@ -1,4 +1,4 @@
-"""Reference worker loop: claim -> per-attempt temp dir -> render with heartbeat/cancel -> atomic publish."""
+"""Worker loop: claim -> per-attempt temp dir -> render with heartbeat/cancel -> atomic publish."""
 from __future__ import annotations
 
 import asyncio
@@ -14,10 +14,6 @@ from clipforge.queue.sqlite_queue import SQLiteQueue
 RenderFn = Callable[[dict, str, Callable[[dict], Awaitable[None]]], Awaitable[str]]
 
 
-class JobCancelled(Exception):
-    pass
-
-
 async def run_one(q: SQLiteQueue, render: RenderFn, tmp_root: str, out_root: str) -> bool:
     job = await q.claim()
     if job is None:
@@ -27,12 +23,12 @@ async def run_one(q: SQLiteQueue, render: RenderFn, tmp_root: str, out_root: str
     seq_state = {"last_emit": 0.0}
 
     async def emit(ev: dict) -> None:
-        # throttle progress to <= 4/s; state changes always go through
+        # throttle progress to <= 4/s; the queue itself records state changes
         now = time.monotonic()
         if ev.get("type") == "progress" and now - seq_state["last_emit"] < 0.25:
             return
         seq_state["last_emit"] = now
-        await q.append_event(job.id, {"ts": time.time(), "attempt": job.attempts, **ev})
+        await q.append_event(job.id, {"attempt": job.attempts, **ev})
 
     render_task = asyncio.create_task(render(job.payload, work, emit))
 
@@ -44,7 +40,6 @@ async def run_one(q: SQLiteQueue, render: RenderFn, tmp_root: str, out_root: str
                 return
 
     hb = asyncio.create_task(heartbeat_loop())
-    await emit({"type": "state", "state": "running"})
     try:
         produced = await render_task
         key = job.idempotency_key
@@ -53,18 +48,15 @@ async def run_one(q: SQLiteQueue, render: RenderFn, tmp_root: str, out_root: str
         shutil.move(produced, partial)  # same filesystem as out_root -> cheap
         os.replace(partial, final)  # atomic publish
         await q.finish(job.id, "succeeded", result={"output": final})
-        await emit({"type": "state", "state": "succeeded", "output": final})
     except asyncio.CancelledError:
-        info = await q.get(job.id)
-        if info and info["cancel_requested"]:
-            await q.finish(job.id, "cancelled", error="cancelled by user")
-            await emit({"type": "state", "state": "cancelled"})
-        else:
+        if asyncio.current_task().cancelling():
             raise  # worker shutdown: leave the lease to expire -> job is retried elsewhere
+        # Only the render was stopped, by heartbeat_loop: the user cancelled the job, or another worker
+        # took it over, in which case finish() changes nothing.
+        await q.finish(job.id, "cancelled", error="cancelled by user")
     except Exception as e:  # noqa: BLE001
         retryable = not isinstance(e, ValueError)  # e.g. validation errors are permanent
         await q.finish(job.id, "failed", error=str(e)[-4000:], retry_in=10.0 if retryable else None)
-        await emit({"type": "state", "state": "retrying" if retryable else "failed", "error": str(e)[-500:]})
     finally:
         hb.cancel()
         with contextlib.suppress(BaseException):
@@ -95,8 +87,9 @@ async def worker_main(q: SQLiteQueue, render: RenderFn, tmp_root: str, out_root:
     stop = stop or asyncio.Event()
 
     async def slot():
+        own = SQLiteQueue(q.path, q.lease_seconds)  # its own lease owner
         while not stop.is_set():
-            if not await run_one(q, render, tmp_root, out_root):
+            if not await run_one(own, render, tmp_root, out_root):
                 with contextlib.suppress(asyncio.TimeoutError):
                     await asyncio.wait_for(stop.wait(), idle_sleep)
 

@@ -70,8 +70,8 @@ async def until(condition, timeout=5.0):
             await asyncio.sleep(0.01)
 
 
-def expire_leases(q):
-    q._tx(lambda con: con.execute("UPDATE jobs SET lease_expires=0 WHERE state='running'"))
+def expire_first_attempt(q):
+    q._tx(lambda con: con.execute("UPDATE jobs SET lease_expires=0 WHERE state='running' AND attempts=1"))
 
 
 @pytest.mark.parametrize(("max_attempts", "last"), [(1, "failed"), (2, "retrying")])
@@ -109,7 +109,7 @@ def test_worker_keeps_running_after_another_worker_takes_over_its_job(tmp_path, 
             return (await q.get(taken.id))["state"] == "running"
 
         async def other_worker_claims_it():
-            expire_leases(q)
+            expire_first_attempt(q)
             return await other.claim()
 
         await until(running)
@@ -153,7 +153,7 @@ def test_slot_stops_rendering_when_another_slot_of_the_same_worker_takes_over(tm
 
         async def second_attempt_started():
             if started:
-                expire_leases(q)
+                expire_first_attempt(q)  # repeated, because the first slot's heartbeat may renew it
             return "2" in started
 
         await until(second_attempt_started)
@@ -167,5 +167,34 @@ def test_slot_stops_rendering_when_another_slot_of_the_same_worker_takes_over(tm
         stop.set()
         await worker
         assert started == ["1", "2"] and cancelled == ["1"], "the job was rendered twice at the same time"
+
+    asyncio.run(run())
+
+
+def test_shutdown_is_not_swallowed_while_a_cancelled_render_is_being_killed(tmp_path, dirs):
+    async def run():
+        killing = asyncio.Event()
+
+        async def render(payload, work, emit):
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                killing.set()
+                await asyncio.sleep(5)  # like run_ffmpeg waiting out its kill grace
+                raise
+
+        q = SQLiteQueue(str(tmp_path / "q.db"), lease_seconds=0.3)
+        worker = asyncio.create_task(worker_main(q, render, *dirs, idle_sleep=0.02))
+        j = await q.enqueue("k", {})
+
+        async def running():
+            return (await q.get(j.id))["state"] == "running"
+
+        await until(running)
+        await q.cancel(j.id)
+        await asyncio.wait_for(killing.wait(), 5)
+        worker.cancel()
+        done, _ = await asyncio.wait({worker}, timeout=2)
+        assert done and worker.cancelled()
 
     asyncio.run(run())
