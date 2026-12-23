@@ -148,7 +148,7 @@
       },
       "callouts": [
         {
-          "text": "async workers + live progress",
+          "text": "async workers + progress events",
           "start": 0.2,
           "anchor": 8,
           "x": 540,
@@ -212,7 +212,7 @@
       },
       "callouts": [
         {
-          "text": "60s 1080x1920 render: see BENCHMARK_PLAN.md",
+          "text": "how to measure it: see BENCHMARK_PLAN.md",
           "start": 0.3,
           "anchor": 8,
           "x": 540,
@@ -231,7 +231,7 @@
           "text": "github.com/<you>/clipforge-pipeline",
           "anchor": 5,
           "x": 540,
-          "y": 900,
+          "y": 860,
           "monospace": true
         },
         {
@@ -239,8 +239,8 @@
           "start": 0.5,
           "anchor": 5,
           "x": 540,
-          "y": 1030,
-          "font_size": 64
+          "y": 960,
+          "font_size": 40
         }
       ]
     }
@@ -462,57 +462,57 @@
         "end": 14.7,
         "words": [
           {
-            "text": "Workers",
+            "text": "The",
             "start": 11.2,
             "end": 11.58
           },
           {
-            "text": "run",
+            "text": "job",
             "start": 11.62,
             "end": 11.832
           },
           {
-            "text": "on",
+            "text": "queue",
             "start": 11.872,
             "end": 12.041
           },
           {
-            "text": "Redis",
+            "text": "is",
             "start": 12.081,
             "end": 12.376
           },
           {
-            "text": "in",
+            "text": "one",
             "start": 12.416,
             "end": 12.585
           },
           {
-            "text": "production",
+            "text": "SQLite",
             "start": 12.625,
             "end": 13.132
           },
           {
-            "text": "or",
+            "text": "file",
             "start": 13.172,
             "end": 13.341
           },
           {
-            "text": "SQLite",
+            "text": "with",
             "start": 13.381,
             "end": 13.719
           },
           {
-            "text": "on",
+            "text": "leases",
             "start": 13.759,
             "end": 13.928
           },
           {
-            "text": "your",
+            "text": "and",
             "start": 13.968,
             "end": 14.222
           },
           {
-            "text": "laptop,",
+            "text": "retries,",
             "start": 14.262,
             "end": 14.6
           }
@@ -528,22 +528,22 @@
             "end": 14.912
           },
           {
-            "text": "stream",
+            "text": "every",
             "start": 14.952,
             "end": 15.292
           },
           {
-            "text": "progress",
+            "text": "change",
             "start": 15.332,
             "end": 15.756
           },
           {
-            "text": "over",
+            "text": "is",
             "start": 15.796,
             "end": 16.051
           },
           {
-            "text": "WebSockets.",
+            "text": "recorded.",
             "start": 16.091,
             "end": 16.6
           }
@@ -554,32 +554,32 @@
         "end": 19.55,
         "words": [
           {
-            "text": "Every",
+            "text": "CI",
             "start": 17.2,
             "end": 17.518
           },
           {
-            "text": "render",
+            "text": "renders",
             "start": 17.558,
             "end": 17.922
           },
           {
-            "text": "is",
+            "text": "this",
             "start": 17.962,
             "end": 18.144
           },
           {
-            "text": "benchmarked",
+            "text": "template",
             "start": 18.184,
             "end": 18.775
           },
           {
-            "text": "in",
+            "text": "with",
             "start": 18.815,
             "end": 18.996
           },
           {
-            "text": "Docker.",
+            "text": "FFmpeg.",
             "start": 19.036,
             "end": 19.4
           }
