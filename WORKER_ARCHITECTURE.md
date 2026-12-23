@@ -124,7 +124,7 @@ The `QueueBackend` contract in §4 is written so that this swap changes no calle
 **Concurrency default = 1 render per worker.** One render's peak memory grows with the number of scenes
 (measured: 1.1 GiB for 15 s with 4 scenes, 2.4 GiB for 60 s with 16 scenes, see `BENCHMARK_PLAN.md`), so one render per
 container keeps `mem_limit` predictable. Scale by adding worker containers, each with a CPU and memory limit (§9).
-The demo keeps 2.5 to 2.8 of 4 cores busy, because the filters of a picture scene run on one thread. Two renders at once on 4 cores may
+The demo keeps 2.5 to 2.9 of 4 cores busy, because the filters of a picture scene run on one thread. Two renders at once on 4 cores may
 therefore finish more videos per hour. That is not measured; `BENCHMARK_PLAN.md` §4.1 lists it as something to measure
 before changing the default.
 

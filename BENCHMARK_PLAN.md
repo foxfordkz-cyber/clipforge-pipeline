@@ -27,36 +27,43 @@ built or measured.** Companion docs: `TIMELINE_SPEC.md`, `WORKER_ARCHITECTURE.md
 GitHub deletes the logs and files of a run after 90 days, so every single render is also stored in
 [`benchmarks/results/`](benchmarks/results/).
 
-**The CPU decides more than anything else here.** GitHub gives the same runner type different CPUs. In a run that
-started 22 minutes earlier on an AMD EPYC 9V45, the same cases took about a third less time ([run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51312349025), commit `25ccd89`, without the last four cases):
+**The CPU decides more than anything else here.** GitHub gives the same runner type different CPUs. Three runs within an
+hour got three of them:
 
-| Case | EPYC 9V74 (table above), s | EPYC 9V45, s |
-|---|---|---|
-| demo | 26.4 (26.2–26.5) | 17.9 (17.5–18.0) |
-| 15 s | 30.3 (30.3–30.5) | 20.6 (20.4–21.6) |
-| 30 s | 61.5 (61.3–61.7) | 41.7 (40.3–43.2) |
-| 60 s | 123.5 (123.2–123.6) | 83.0 (81.0–85.5) |
-| 30 s, veryfast | 51.3 (51.3–51.7) | 35.8 (35.4–36.5) |
+| Case, render time in s | EPYC 9V74 (table above) | Xeon Platinum 8573C | EPYC 9V45 |
+|---|---|---|---|
+| demo | 26.4 (26.2–26.5) | 23.6 (23.2–23.7) | 17.9 (17.5–18.0) |
+| 15 s | 30.3 (30.3–30.5) | 27.0 (26.7–27.2) | 20.6 (20.4–21.6) |
+| 30 s | 61.5 (61.3–61.7) | 54.8 (54.2–55.4) | 41.7 (40.3–43.2) |
+| 60 s | 123.5 (123.2–123.6) | 109.9 (109.5–110.8) | 83.0 (81.0–85.5) |
+| 30 s, veryfast | 51.3 (51.3–51.7) | 43.1 (42.7–43.8) | 35.8 (35.4–36.5) |
+| picture | 25.9 (25.8–26.1) | 21.1 (21.0–21.2) | |
+| picture, supersample 2 | 17.8 (17.8–17.9) | 16.5 (16.5–16.6) | |
+| clip | 17.4 (17.2–17.5) | 16.9 (16.9–17.1) | |
+| colour | 3.4 (3.4–3.4) | 3.1 (3.1–3.1) | |
+| Run and commit | [run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51316576882), `940dcfa` | [run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51323606993), `fdfc5c6` | [run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51312349025), `25ccd89` |
 
-Inside one run the numbers are steady: the slowest and the fastest render of a case are at most 1.5 % apart on the EPYC 9V74 and
-about 7 % on the EPYC 9V45. Peak memory varies more, by about 10 %.
+The renderer is the same in all three commits. The last four cases did not exist yet in the third one.
+
+Inside one run the numbers are steady: the slowest and the fastest render of a case are at most 3 % apart on the first two CPUs
+and 7 % on the EPYC 9V45. Peak memory varies more, by about 10 %.
 
 ### What they say
 
 * **Rendering is slower than playing.** A second of the demo takes 1.4 to 2.1 seconds on 4 vCPUs, depending on the CPU.
 * **Time grows in step with length.** 15, 30 and 60 seconds of video all cost 2.0 to 2.1 seconds per second (EPYC 9V74).
 * **Pictures with pan and zoom are the slow part.** 10 seconds of one picture take 25.9 s, of a clip 17.4 s, of a plain
-  colour 3.4 s. The filters of a picture scene run on one core while the others wait for them: FFmpeg's `zoompan` reads a
+  colour 3.4 s (EPYC 9V74). The filters of a picture scene run on one core while the others wait for them: FFmpeg's `zoompan` reads a
   frame of 4320x7680 pixels for every frame it makes. In a [separate test](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51319100824)
   (6 seconds of the same picture, EPYC 9V45, median of 3) the whole render took 13.1 s and the filters alone 11.0 s, of
   which the vignette was about 3 s.
-* **`supersample: 2` renders a picture scene in 31 % less time.** It also doubles the steps in which a slow zoom moves
+* **`supersample: 2` renders a picture scene in 22 to 31 % less time,** depending on the CPU. It also doubles the steps in which a slow zoom moves
   (`TIMELINE_SPEC.md` 5.2). How visible that is has not been checked.
-* **`veryfast` gains little.** It saves 14 to 17 % of the time, the file stays about the same size, and the picture is
+* **`veryfast` gains little.** It saves 14 to 21 % of the time, the file stays about the same size, and the picture is
   further from the original. In picture scenes the render waits for the filters, not for x264.
 * **The extra loudness pass is almost free.** It takes 1 to 2 % of the time of a video with several scenes, so speed is
   no reason to set `two_pass: false`.
-* **Memory grows with the number of scenes,** by about 115 MiB for each one in this mix. FFmpeg opens every scene when it
+* **Memory grows with the number of scenes,** by 110 to 120 MiB for each one in this mix. FFmpeg opens every scene when it
   starts and keeps the upscaled pictures until their turn comes. In [another test](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51316708546),
   with one render each, a picture added about 150 MiB, a clip 90 MiB and a plain colour 10 MiB.
 
