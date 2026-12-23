@@ -130,9 +130,10 @@ def _still(k: int, s: ImageScene, w: int, h: int, background: str) -> str:
     zoompan, which is two to four times slower, and convert every frame afterwards (section 5.2).
     """
     fit, grade = _fit(k, s.fit, w, h, background), _grade(s.fx)
-    if s.fit == "cover" and not grade:  # one step instead of two saves a second frame of up to 4320x7680 pixels
-        return fit.replace("flags=lanczos", f"flags=lanczos:{BT709}") + ",format=yuv420p"
-    return ",".join([fit, *grade, f"scale={BT709}", "format=yuv420p"])
+    if s.fit == "cover":  # graded at its own size and converted while it is scaled: only one frame of 4320x7680 pixels
+        return ",".join([*(["format=yuv444p", *grade] if grade else []),
+                         fit.replace("flags=lanczos", f"flags=lanczos:{BT709}"), "format=yuv420p"])
+    return ",".join([fit, "format=yuv420p", *grade, f"scale={BT709}", "format=yuv420p"])  # the bars are graded too
 
 
 def _scene(k: int, s: Scene, length: int, first: int, stop: int, tl: Timeline, media: MediaMap,
@@ -372,21 +373,15 @@ def compile_render(tl: Timeline, media: MediaMap, output: str, *, loudness: str 
             "-map", "[vout]", "-map", "[aout]", *NO_TAGS, *_encode_video(tl), *_encode_audio(tl), *_finish(tl, output)]
 
 
-def compile_part(tl: Timeline, media: MediaMap, part: tuple[int, int], output: str, *, captions: bool = False,
-                 threads: int = 0) -> list[str]:
+def compile_part(tl: Timeline, media: MediaMap, part: tuple[int, int], output: str, *, captions: bool = False) -> list[str]:
     """The pictures of one part from split(), encoded as in the finished file."""
     inputs, chains = _video(tl, media, captions, part)
     return ["-y", *inputs, "-filter_complex", ";\n".join(chains), "-map", "[vout]", *NO_TAGS, *_encode_video(tl),
-            *(["-threads", str(threads)] if threads else []), "-f", "mp4", output]
-
-
-def compile_sound(tl: Timeline, media: MediaMap, output: str, *, loudness: str = "") -> list[str]:
-    inputs, chains = _sound(tl, media, loudness, 0)
-    return ["-y", *inputs, "-filter_complex", ";\n".join(chains), "-map", "[aout]", *NO_TAGS, *_encode_audio(tl),
             "-f", "mp4", output]
 
 
-def compile_join(tl: Timeline, parts_list: str, sound: str, output: str) -> list[str]:
-    """Put the parts and the sound into one file. Nothing is encoded again."""
-    return ["-y", "-f", "concat", "-i", parts_list, "-i", sound, "-map", "0:v", "-map", "1:a", *NO_TAGS, "-c", "copy",
-            *_finish(tl, output)]
+def compile_join(tl: Timeline, media: MediaMap, parts_list: str, output: str, *, loudness: str = "") -> list[str]:
+    """The whole sound, and the parts named in the file `parts_list`, which are not encoded again."""
+    inputs, chains = _sound(tl, media, loudness, 1)
+    return ["-y", "-f", "concat", "-i", parts_list, *inputs, "-filter_complex", ";\n".join(chains),
+            "-map", "0:v", "-map", "[aout]", *NO_TAGS, "-c:v", "copy", *_encode_audio(tl), *_finish(tl, output)]

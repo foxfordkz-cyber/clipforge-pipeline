@@ -11,7 +11,6 @@ from test_render import BLUE, GREEN, RED, color, hexa, timeline
 from test_runner import ffmpeg_running
 
 from clipforge import compiler
-from clipforge import render as render_module
 from clipforge.compiler import Media
 from clipforge.ffmpeg.runner import FFmpegError
 from clipforge.render import render_timeline
@@ -146,52 +145,9 @@ def test_a_graded_picture_and_a_graded_clip_have_the_same_colours(tmp_path):
     assert not near(seen[0], BLUE, 8)
 
 
-async def start_parts(tmp_path: Path, monkeypatch, commands: list[list[str]]) -> None:
-    """Render a video whose parts are replaced by other FFmpeg commands."""
-    waiting = iter(commands)
-    monkeypatch.setattr(compiler, "compile_part", lambda *_, **__: next(waiting))
-    tl = timeline([color(f"s{i}", 1) for i in range(len(commands))])
-
-    async def emit(event):
-        pass
-
-    await render_timeline(tl, tmp_path, tmp_path, emit, part_seconds=1)
-
-
-def endless(size: str) -> list[str]:
-    return ["-re", "-f", "lavfi", "-i", f"testsrc2=s={size}:r=30", "-f", "null", "-"]
-
-
-@needs_ffmpeg
-def test_one_failed_part_stops_the_others(tmp_path, monkeypatch):
-    with pytest.raises(FFmpegError, match="nonexistent"):
-        asyncio.run(asyncio.wait_for(start_parts(tmp_path, monkeypatch, [
-            endless("322x242"), ["-i", "/nonexistent.mp4", "-f", "null", "-"], endless("322x244")]), 60))
-    assert not ffmpeg_running("testsrc2=s=322x24")
-
-
-@needs_ffmpeg
-def test_cancelling_a_render_stops_all_its_parts(tmp_path, monkeypatch):
-    async def run():
-        task = asyncio.create_task(start_parts(tmp_path, monkeypatch, [endless("324x242"), endless("324x244")]))
-        for _ in range(100):
-            await asyncio.sleep(0.2)
-            if ffmpeg_running("testsrc2=s=324x242") and ffmpeg_running("testsrc2=s=324x244"):
-                break
-        else:
-            pytest.fail("the parts did not run at the same time")
-        task.cancel()
-        with pytest.raises(asyncio.CancelledError):
-            await task
-
-    asyncio.run(run())
-    assert not ffmpeg_running("testsrc2=s=324x24")
-
-
 @needs_ffmpeg
 def test_the_time_limit_counts_for_the_whole_render(tmp_path, monkeypatch):
     """Each part alone would finish in time."""
-    monkeypatch.setattr(render_module, "PROCESSES", 1)
     slow = ["-re", "-f", "lavfi", "-i", "testsrc2=s=326x242:r=30:d=3", "-f", "null", "-"]
     waiting = iter([slow] * 4)
     monkeypatch.setattr(compiler, "compile_part", lambda *_, **__: next(waiting))
@@ -203,3 +159,28 @@ def test_the_time_limit_counts_for_the_whole_render(tmp_path, monkeypatch):
     with pytest.raises(FFmpegError, match="wall clock"):
         asyncio.run(render_timeline(tl, tmp_path, tmp_path, emit, timeout_s=6, part_seconds=1))
     assert not ffmpeg_running("testsrc2=s=326x242")
+
+
+@needs_ffmpeg
+def test_cancelling_during_a_later_part_ends_the_render(tmp_path, monkeypatch):
+    quick = ["-f", "lavfi", "-i", "color=s=64x64:r=30:d=1", "-f", "null", "-"]
+    endless = ["-re", "-f", "lavfi", "-i", "testsrc2=s=328x242:r=30", "-f", "null", "-"]
+    asked = []
+    monkeypatch.setattr(compiler, "compile_part", lambda *_, **__: asked.append(1) or (quick if len(asked) == 1 else endless))
+
+    async def emit(event):
+        pass
+
+    async def run():
+        tl = timeline([color(f"s{i}", 1) for i in range(3)])
+        task = asyncio.create_task(render_timeline(tl, tmp_path, tmp_path, emit, part_seconds=1))
+        for _ in range(100):
+            await asyncio.sleep(0.2)
+            if ffmpeg_running("testsrc2=s=328x242"):
+                break
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(run())
+    assert len(asked) == 2 and not ffmpeg_running("testsrc2=s=328x242")

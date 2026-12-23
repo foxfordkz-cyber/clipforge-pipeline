@@ -10,18 +10,16 @@ from pathlib import Path
 from statistics import median
 
 sys.path.insert(0, "benchmarks")
+from compare_versions import make_assets  # noqa: E402
 from render_benchmark import render, timelines  # noqa: E402
 
-BASE = Path("base/src").resolve()
+BASE = Path("before/src").resolve()
 VARIANTS = {
     "main": (BASE, {}),
     "one run": (None, {"CF_PART": "99999"}),
-    "1 at a time, 10 s": (None, {"CF_PROC": "1", "CF_PART": "10"}),
-    "2 at a time, 10 s": (None, {"CF_PART": "10"}),
-    "2 at a time, 5 s": (None, {"CF_PART": "5"}),
-    "2 at a time, 5 s, 3 threads": (None, {"CF_PART": "5", "CF_THREADS": "3"}),
-    "3 at a time, 5 s, 2 threads": (None, {"CF_PART": "5", "CF_THREADS": "2", "CF_PROC": "3"}),
+    **{f"parts of {n} s": (None, {"CF_PART": str(n)}) for n in (10, 15, 20)},
 }
+make_assets({}, Path("/tmp"))
 print(re.search(r"model name.*", Path("/proc/cpuinfo").read_text())[0], os.cpu_count())
 rounds, names = int(sys.argv[1]), sys.argv[2:]
 docs, results = timelines(), {}
@@ -30,7 +28,7 @@ for r in range(rounds):
         path = Path(f"/tmp/{name.replace(' ', '')}.json")
         path.write_text(json.dumps(docs[name]))
         for label, (source, env) in VARIANTS.items():
-            os.environ.update({"CF_PART": "10", "CF_PROC": "2", "CF_THREADS": "0"} | env)
+            os.environ.update(env)
             results.setdefault((name, label), []).append(render(path, Path("/tmp/out.mp4"), source))
 for (name, label), runs in results.items():
     wall = [x["wall_s"] for x in runs]
