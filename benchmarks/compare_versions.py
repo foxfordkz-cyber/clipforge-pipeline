@@ -77,6 +77,21 @@ def frame_times(video: Path) -> list[float]:
     return sorted(float(t.strip(",")) for t in times.split())
 
 
+def lowest_buffer(video: Path, kbps: int, fps: int) -> float:
+    """How full the buffer of a player gets at worst, from 1 to below 0, when the file arrives at exactly `kbps`.
+
+    x264 plans with this model (VBV): the buffer holds two seconds and starts at 90 %. Below 0 the video would stall.
+    """
+    sizes = output("ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=size", "-of", "csv=p=0", str(video))
+    size = 2 * kbps * 1000
+    level = lowest = 0.9 * size
+    for packet in sizes.split():
+        level -= int(packet.strip(",")) * 8
+        lowest = min(lowest, level)
+        level = min(size, level + kbps * 1000 / fps)
+    return round(lowest / size, 3)
+
+
 def sound_difference(a: Path, b: Path) -> int:
     """The largest difference between two samples at the same time, of 32768. -1 when the lengths differ."""
     x, y = (array("h", subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(v), "-map", "0:a", "-f", "s16le", "-"],
@@ -121,6 +136,11 @@ def markdown(results: dict) -> str:
         q = case["picture"]
         lines.append(f"| {name} | {q['ssim']:.4f} | {q['worst_frame']:.4f} at {q['worst_at_s']} s | {q['frames']} of {q['frames_wanted']} | "
                      f"{'yes' if q['frames_on_time'] else 'NO'} | {q['sound_difference']} |")
+    limited = {name: case for name, case in results["cases"].items() if "lowest_buffer" in case["before"][0]}
+    if limited:
+        lines += ["", "| Bitrate limit: lowest level of the player's buffer (below 0 it stalls) | Before | After |", "|---|---|---|"]
+        lines += [f"| {name} | " + " | ".join(f"{min(r['lowest_buffer'] for r in case[label]):.2f}" for label in ("before", "after")) + " |"
+                  for name, case in limited.items()]
     return "\n".join(lines) + "\n"
 
 
@@ -153,6 +173,8 @@ def main() -> None:
             versions = [("before", before), ("after", ROOT / "src")]
             for label, source in versions[::-1] if number % 2 else versions:
                 case[label].append(render(files[name], work / "out.mp4", source, folders[name]))
+                if limit := chosen[name]["export_preset"].get("max_bitrate_kbps"):
+                    case[label][-1]["lowest_buffer"] = lowest_buffer(work / "out.mp4", limit, chosen[name]["canvas"].get("fps", 30))
                 print(f"{number + 1}/{args.runs} {name}, {label}: {case[label][-1]}", flush=True)
     for name, doc in chosen.items():
         results[name]["picture"] = same_picture(doc, folders[name], work, before)

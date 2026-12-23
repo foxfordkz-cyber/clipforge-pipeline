@@ -1,4 +1,5 @@
-"""The parts of benchmarks/render_benchmark.py that need no FFmpeg."""
+"""The parts of benchmarks/ that need no FFmpeg."""
+import compare_versions
 import pytest
 from render_benchmark import DEMO, markdown, timelines
 
@@ -46,3 +47,34 @@ def test_table_shows_the_median_with_the_lowest_and_highest_run():
     table = markdown({"environment": env, "cases": {"x": case}, "ssim": {}})
     assert "| x | 10 | 4 | 20.0 (10.0–30.0) | 0.50× | 2.00 (1.00–3.00) | 2.0 | 100 (100–100) | 5.00 |" in table
     assert "Median of 3 runs" in table
+
+
+def test_every_comparison_case_is_a_valid_timeline_with_and_without_the_encoder_settings_of_the_picture_check():
+    for name, doc in compare_versions.cases().items():
+        plain = compare_versions.preset(compare_versions.without_grain(doc), **compare_versions.NEARLY_LOSSLESS)
+        for tl in (Timeline.model_validate(doc), Timeline.model_validate(plain)):
+            check_supported(tl)
+        assert not any(s.fx and s.fx.grain for s in tl.scenes), name
+
+
+def test_comparison_table_shows_the_change_of_the_medians():
+    def runs(seconds, mib, buffer):
+        return [{"wall_s": s, "peak_mib": mib, "bytes": 9_000_000, "lowest_buffer": buffer} for s in seconds]
+
+    picture = {"ssim": 0.9991, "worst_frame": 0.98, "worst_at_s": 1.5, "frames": 30, "frames_wanted": 30,
+               "frames_on_time": True, "sound_difference": 0}
+    env = {"date": "2026-01-02", "commit": "0123456789", "runner": "r", "cpu": "c", "cpus": 4, "memory_gib": 15.6,
+           "ffmpeg": "8", "run": None}
+    table = compare_versions.markdown({"environment": env, "before": "abcdef0123", "cases": {
+        "x": {"before": runs((30, 10, 20), 1000, 0.3), "after": runs((16, 15, 11), 500, 0.2), "picture": picture}}})
+    assert "| x | 20.0 (10.0–30.0) | 15.0 (11.0–16.0) | -25% | 1000 (1000–1000) | 500 (500–500) | 9.00 | 9.00 |" in table
+    assert "| x | 0.9991 | 0.9800 at 1.5 s | 30 of 30 | yes | 0 |" in table
+    assert "| x | 0.30 | 0.20 |" in table
+
+
+def test_buffer_level_falls_with_frames_that_are_larger_than_the_limit(monkeypatch):
+    """1000 kbit/s at 10 fps brings 100,000 bits per frame. The buffer holds 2,000,000 and starts with 1,800,000."""
+    monkeypatch.setattr(compare_versions, "output", lambda *_: "12500\n" * 10)
+    assert compare_versions.lowest_buffer("v.mp4", 1000, 10) == 0.85
+    monkeypatch.setattr(compare_versions, "output", lambda *_: "125000\n125000\n")
+    assert compare_versions.lowest_buffer("v.mp4", 1000, 10) == -0.05
