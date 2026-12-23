@@ -27,8 +27,8 @@ built or measured.** Companion docs: `TIMELINE_SPEC.md`, `WORKER_ARCHITECTURE.md
 GitHub deletes the logs and files of a run after 90 days, so every single render is also stored in
 [`benchmarks/results/`](benchmarks/results/).
 
-**The CPU decides more than anything else here.** GitHub gives the same runner type different CPUs. Five runs within
-three hours got three of them:
+**The CPU decides more than anything else here.** GitHub gives the same runner type different CPUs. The first
+five runs, all within three hours, got three of them:
 
 | Case, render time in s | EPYC 9V74 (table above) | Xeon Platinum 8573C | EPYC 9V45 |
 |---|---|---|---|
@@ -43,11 +43,11 @@ three hours got three of them:
 | colour | 3.4 (3.4–3.4) | 3.1 (3.1–3.1) | 2.2 (2.1–2.2) |
 | Run and commit | [run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51316576882), `940dcfa` | [run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51323606993), `fdfc5c6` | [run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51330468232), `a8289b7` |
 
-The renderer is the same in all of these commits. The other two runs had the EPYC 9V45 as well: [the first one](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51312349025) (`25ccd89`,
-only the first five cases) and [the last one](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51335782707) (`c269685`). Between these three runs the median of a case differs by up to
+The renderer is the same in all of these commits. The other two of the five had the EPYC 9V45 as well: [the first run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51312349025) (`25ccd89`,
+only the first five cases) and [the fifth](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51335782707) (`c269685`). Between these three runs the median of a case differs by up to
 8 %, although the CPU is the same. **So a difference of less than about 10 % between two runs means nothing.**
 
-Inside one run the slowest and the fastest render of a case are at most 3 % apart on the first two CPUs and about 7 % on the
+Inside one run the slowest and the fastest render of a case are at most 3 % apart on the first two CPUs and up to 8 % on the
 EPYC 9V45. Peak memory varies more, by about 10 %.
 
 ### What they say
