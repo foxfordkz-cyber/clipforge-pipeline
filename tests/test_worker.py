@@ -7,7 +7,7 @@ from conftest import needs_ffmpeg
 
 from clipforge.ffmpeg.runner import run_ffmpeg
 from clipforge.queue.sqlite_queue import SQLiteQueue
-from clipforge.worker.loop import worker_main
+from clipforge.worker.loop import run_one, worker_main
 
 
 @pytest.fixture
@@ -62,3 +62,110 @@ def test_one_render_is_published_and_another_is_cancelled(tmp_path, dirs):
     assert os.listdir(tmp) == []
     assert os.listdir(out) == ["ok-key.mp4"]
     assert not subprocess.run(["pgrep", "-f", "r=30:d=60"], capture_output=True).stdout
+
+
+async def until(condition, timeout=5.0):
+    async with asyncio.timeout(timeout):
+        while not await condition():
+            await asyncio.sleep(0.01)
+
+
+def expire_leases(q):
+    q._tx(lambda con: con.execute("UPDATE jobs SET lease_expires=0 WHERE state='running'"))
+
+
+@pytest.mark.parametrize(("max_attempts", "last"), [(1, "failed"), (2, "retrying")])
+def test_failed_render_reports_whether_it_will_be_retried(tmp_path, max_attempts, last):
+    async def render(payload, work, emit):
+        raise RuntimeError("ffmpeg failed")
+
+    async def run():
+        q = SQLiteQueue(str(tmp_path / "q.db"))
+        j = await q.enqueue("k", {}, max_attempts=max_attempts)
+        await run_one(q, render, str(tmp_path), str(tmp_path))
+        events = await q.events_after(j.id)
+        assert states(events)[-1] == last
+        assert "ffmpeg failed" in events[-1][1]["error"]
+
+    asyncio.run(run())
+
+
+def test_worker_keeps_running_after_another_worker_takes_over_its_job(tmp_path, dirs):
+    async def render(payload, work, emit):
+        if payload.get("hang"):
+            await asyncio.Event().wait()
+        path = os.path.join(work, "out.mp4")
+        open(path, "w").close()
+        return path
+
+    async def run():
+        db = str(tmp_path / "q.db")
+        q, other = SQLiteQueue(db, lease_seconds=0.3), SQLiteQueue(db)
+        stop = asyncio.Event()
+        worker = asyncio.create_task(worker_main(q, render, *dirs, idle_sleep=0.02, stop=stop))
+        taken = await q.enqueue("taken", {"hang": True})
+
+        async def running():
+            return (await q.get(taken.id))["state"] == "running"
+
+        async def other_worker_claims_it():
+            expire_leases(q)
+            return await other.claim()
+
+        await until(running)
+        await until(other_worker_claims_it)
+
+        later = await q.enqueue("later", {})
+
+        async def later_is_done():
+            assert not worker.done(), "losing one lease stopped the whole worker"
+            return (await q.get(later.id))["state"] == "succeeded"
+
+        await until(later_is_done)
+        stop.set()
+        await worker
+        assert (await q.get(taken.id))["state"] == "running", "it now belongs to the other worker"
+
+    asyncio.run(run())
+
+
+def test_slot_stops_rendering_when_another_slot_of_the_same_worker_takes_over(tmp_path, dirs):
+    started, cancelled = [], []
+    release = asyncio.Event()
+
+    async def render(payload, work, emit):
+        attempt = work[-1]
+        started.append(attempt)
+        try:
+            await release.wait()
+        except asyncio.CancelledError:
+            cancelled.append(attempt)
+            raise
+        path = os.path.join(work, "out.mp4")
+        open(path, "w").close()
+        return path
+
+    async def run():
+        q = SQLiteQueue(str(tmp_path / "q.db"), lease_seconds=0.3)
+        stop = asyncio.Event()
+        worker = asyncio.create_task(worker_main(q, render, *dirs, concurrency=2, idle_sleep=0.02, stop=stop))
+        j = await q.enqueue("k", {}, max_attempts=2)
+
+        async def second_attempt_started():
+            if started:
+                expire_leases(q)
+            return "2" in started
+
+        await until(second_attempt_started)
+        await asyncio.sleep(0.5)  # more than one heartbeat of the first slot
+        release.set()
+
+        async def done():
+            return (await q.get(j.id))["state"] == "succeeded"
+
+        await until(done)
+        stop.set()
+        await worker
+        assert started == ["1", "2"] and cancelled == ["1"], "the job was rendered twice at the same time"
+
+    asyncio.run(run())

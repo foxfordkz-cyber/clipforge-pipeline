@@ -107,6 +107,25 @@ def test_invalid_timeline_is_rejected(change, message):
         Timeline.model_validate(doc)
 
 
+@pytest.mark.parametrize("src", [
+    "C:/Windows/win.ini", "C:\\Windows\\win.ini", "\\\\server\\share\\x.png", "\\x.png",
+    "file:/etc/passwd", "http://169.254.169.254/latest", "concat:a.png|b.png", "a\n/../../b.png",
+])
+def test_asset_path_cannot_leave_the_asset_root_or_name_a_protocol(src):
+    doc = small()
+    doc["scenes"][0]["src"] = src
+    assert list(Draft202012Validator(SCHEMA).iter_errors(doc)), "accepted by the JSON Schema"
+    with pytest.raises(ValidationError, match="should match pattern"):
+        Timeline.model_validate(doc)
+
+
+def test_callout_without_an_end_must_still_start_inside_its_scene():
+    doc = small()
+    doc["scenes"][0]["callouts"] = [{"text": "x", "start": 99}]
+    with pytest.raises(ValidationError, match="callout"):
+        Timeline.model_validate(doc)
+
+
 def test_1080p60_needs_h264_level_4_2():
     doc = small() | {"canvas": {"fps": 60}, "export_preset": {"level": "4.1"}}
     with pytest.raises(ValidationError, match="level >= 4.2"):

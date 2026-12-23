@@ -1,4 +1,5 @@
 import asyncio
+import time
 
 import pytest
 
@@ -63,5 +64,50 @@ def test_heartbeat_reports_a_cancel_request(db):
         assert await q.heartbeat(j.id)
         await q.cancel(j.id)
         assert not await q.heartbeat(j.id)
+
+    asyncio.run(run())
+
+
+def expire_lease(q, job_id):
+    """What the database looks like once a worker has died and its lease has run out."""
+    q._tx(lambda con: con.execute("UPDATE jobs SET lease_expires=? WHERE id=?", (time.time() - 1, job_id)))
+
+
+async def states(q, job_id):
+    return [e["state"] for _, e in await q.events_after(job_id) if e["type"] == "state"]
+
+
+@pytest.mark.parametrize("how", ["worker dies", "render fails and is retried"])
+def test_cancelled_job_ends_as_cancelled_when_its_worker_never_confirms(db, how):
+    async def run():
+        q = SQLiteQueue(db)
+        j = await q.enqueue("k", {})
+        await q.claim()
+        await q.cancel(j.id)
+        if how == "worker dies":
+            expire_lease(q, j.id)
+        else:
+            await q.finish(j.id, "failed", error="boom", retry_in=0)
+        assert await q.claim() is None
+        assert (await q.get(j.id))["state"] == "cancelled"
+        assert (await states(q, j.id))[-1] == "cancelled"
+        assert (await q.enqueue("k", {})).created, "the same timeline can be submitted again"
+
+    asyncio.run(run())
+
+
+def test_every_state_change_is_recorded_as_an_event(db):
+    async def run():
+        q = SQLiteQueue(db)
+        lost = await q.enqueue("worker dies twice", {}, max_attempts=2)
+        for _ in range(2):
+            await q.claim()
+            expire_lease(q, lost.id)
+        assert await q.claim() is None
+        assert await states(q, lost.id) == ["queued", "running", "retrying", "running", "failed"]
+
+        unwanted = await q.enqueue("cancelled before it starts", {})
+        await q.cancel(unwanted.id)
+        assert await states(q, unwanted.id) == ["queued", "cancelled"]
 
     asyncio.run(run())
