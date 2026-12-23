@@ -25,10 +25,7 @@ SOURCES = {
 }
 
 
-def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("-o", "--output", default="demo.mp4")
-    args = ap.parse_args()
+def make_assets() -> None:
     assets = HERE / "assets"
     assets.mkdir(exist_ok=True)
     for name, command in SOURCES.items():
@@ -38,6 +35,13 @@ def main() -> int:
                 subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", *command, str(assets / name)], check=True)
             except FileNotFoundError:
                 sys.exit("ffmpeg was not found. Install FFmpeg 6.1 or newer and put it on PATH")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("-o", "--output", default="demo.mp4")
+    args = ap.parse_args()
+    make_assets()
     command = ["render", str(HERE / "timeline.json"), "-o", args.output]
     print("clipforge", *command)
     return clipforge(command)

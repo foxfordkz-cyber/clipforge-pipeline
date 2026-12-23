@@ -21,5 +21,6 @@ packages = ["src/clipforge"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["benchmarks"]
 addopts = "-m 'not slow'"
 markers = ["slow: full-size renders of the templates"]
