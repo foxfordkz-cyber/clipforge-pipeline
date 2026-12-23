@@ -55,12 +55,15 @@ jobs:
       - run: python examples/demo/make_demo.py
       - run: ffprobe -v error -count_frames -show_entries stream=codec_name,width,height,r_frame_rate,nb_read_frames,duration -of compact demo.mp4
       - run: ffmpeg -v error -i demo.mp4 -vf "fps=1,scale=270:-1,tile=5x3" -frames:v 1 demo-frames.png
+      - name: The strip of four frames in the README
+        run: ffmpeg -v error -i demo.mp4 -vf "select='eq(n,50)+eq(n,150)+eq(n,235)+eq(n,350)',scale=240:-1,tile=4x1:padding=8:color=white" -frames:v 1 -q:v 4 demo-strip.jpg
       - uses: actions/upload-artifact@v7
         with:
           name: demo-video
           path: |
             demo.mp4
             demo-frames.png
+            demo-strip.jpg
           if-no-files-found: error
 
   templates:

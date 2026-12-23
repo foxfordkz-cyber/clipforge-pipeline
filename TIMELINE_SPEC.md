@@ -1,6 +1,6 @@
 # clipforge-pipeline: Timeline Specification v1.0
 
-Status: the models and validation (sections 1-3) are implemented and tested. The compiler (section 5) is specified but not in this repository, so nothing here renders a timeline yet · Target: FFmpeg 6.1 / 7.x with `--enable-libass` · Output: vertical 9:16, 1080x1920 (720x1280 preview), 30 or 60 fps, H.264/AAC MP4
+Status: implemented and tested, except the features listed at the start of section 5 · Target: FFmpeg 6.1 or newer with `--enable-libass` · Output: vertical 9:16, 1080x1920 (720x1280 preview), 30 or 60 fps, H.264/AAC MP4
 
 A timeline is one JSON document that fully describes a render. The renderer is a pure function
 `render(timeline, asset_root) -> video.mp4`: the same timeline plus the same asset bytes plus the same renderer version produce the same output, and that triple is the job's idempotency key (see `WORKER_ARCHITECTURE.md`).
@@ -127,7 +127,7 @@ These live in `@model_validator`s (Appendix A). A JSON-Schema-only client (an ed
 4. A transition joins **consecutive** scenes, at most once per pair. `cut` ⇒ `duration == 0`; any other type ⇒ `duration ≥ 1/fps`.
 5. **Overlap rule:** for every scene *k*, `t_in(k) + t_out(k) ≤ d_k − 1/fps`. Each scene keeps at least one frame that belongs to no transition, so two `xfade`s never compete for the same frames.
 6. `ducking.under` refers to existing tracks; a track cannot duck under itself; ducking is only allowed on `music`/`ambient`.
-7. Audio fades fit inside the clip, if the track sets `duration`. Without it the clip length is known only after probing the file, so the renderer must check.
+7. Audio fades fit inside the clip, if the track sets `duration`. Without it the clip length is known only after probing the file, so the renderer checks it.
 8. Subtitle segments are sorted and non-overlapping; words are sorted, non-overlapping and inside their segment; no segment ends after the timeline.
 9. Callouts start and end inside their scene, and end after they start.
 10. 1080x1920 at 60 fps with libx264 needs level ≥ 4.2. 1080x1920 is 8160 macroblocks; levels 4.0/4.1 allow 245,760 MB/s, which is 30.1 fps at that size, while 4.2 allows 522,240 MB/s.
@@ -156,7 +156,11 @@ For 720x1280 every value scales by 2/3.
 
 ## 5. FFmpeg compilation: exact filtergraph formulas
 
-This section is the specification for a compiler that is not in this repository. Where it says "measured", "seen in testing" or "the render", it refers to the drafting runs in section 7.2, which cannot be reproduced from here.
+This section describes [`compiler.py`](src/clipforge/compiler.py) (filter graph and arguments), [`captions.py`](src/clipforge/captions.py) (5.5) and [`render.py`](src/clipforge/render.py) (asset checks and the two FFmpeg runs). Stream labels in the formulas are chosen for reading; the compiler numbers them. Where the text says "measured", "seen in testing" or "the render", it refers to the drafting runs in section 7.2, which were made with an earlier compiler.
+
+Not implemented: `subtitles.source: "file"`, `font_file`, `libx265`, `mov`, `beat_grid.offset` other than 0, and transparent scene or background colours. A timeline that uses one of them is refused before FFmpeg starts, with an error that names the feature.
+
+**Text and file names.** No text from a timeline enters the filter graph. Captions and callouts go into `subs.ass`, and each asset path is one item of the argument list. Two more rules follow from FFmpeg reading some inputs as instructions: images are opened with `-f image2 -pattern_type none`, so `%03d` in a file name is not a sequence, and `-format_whitelist` allows only plain media files, so a playlist renamed to `.mp4` cannot open other files. An asset that is a symbolic link out of the asset root is refused. `-map_metadata -1` keeps tags of the sources, such as a location, out of the result.
 
 Notation: `W x H` canvas, `F` fps, `d_k` duration of scene *k* in seconds, `D_k = round(d_k · F)` frames, `t_k` overlap between scene *k* and *k+1* (0 for a cut), `N` scenes, `T` total output length.
 
@@ -342,10 +346,10 @@ From the JSON block that follows `[Parsed_loudnorm_…]` on stderr, read `input_
 ```
 [amixed]loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=<input_i>:measured_TP=<input_tp>:
         measured_LRA=<input_lra>:measured_thresh=<input_thresh>:offset=<target_offset>:
-        linear=true:print_format=json,aresample=48000,atrim=end=T[aout]
+        linear=true,aresample=48000,atrim=end=T[aout]
 ```
 
-* `linear=true` is a request: if the constant gain needed would push true peak over `TP`, `loudnorm` falls back to dynamic. Pass 2's own JSON reports `"normalization_type"`; log it with the job.
+* `linear=true` is a request: if the constant gain needed would push true peak over `TP`, `loudnorm` falls back to dynamic. With `print_format=json`, pass 2 would report this as `"normalization_type"`; the renderer does not log it yet.
 * If pass 1 reports `input_i` of `-inf` or below -70 (a silent mix), skip `loudnorm` and pass the audio through. Normalising silence is meaningless.
 * `two_pass: false` means single-pass dynamic only: about 2x faster on audio, slightly less accurate, with possible gentle pumping.
 * Pass 1 and pass 2 measure the same graph; the compiler builds both from one function, so they cannot diverge.
@@ -429,18 +433,18 @@ Dialogue: 0,0:00:03.46,0:00:04.01,Caption,,0,0,0,,One: {\1c&H00D4FF&}export{\1c&
 
 * **Lines**: greedy fill up to `max_chars_per_line` (counting characters, which is close enough for proportional fonts at these sizes). **Pages**: `max_lines` lines per event. Page *p* starts at its first word's start (segment start for page 0) and ends where the next page starts (segment end for the last page).
 * **Overflow policy**: a single token longer than `max_chars_per_line` is split after hyphens, or hard-split with a trailing hyphen, and its time span is divided in proportion to piece length. Without this, `WrapStyle 2` lets the word run off-screen. This was seen in testing and then fixed (section 7).
-* **Escaping** user text: `{` and `}` open override blocks, and `\` followed by `n`, `N` or `h` is a line break or hard space. The compiler replaces `{` `}` with full-width `｛` `｝` and inserts U+2060 (word joiner) after every `\`, so `C:\new\path` renders literally. Verified in the stress render.
+* **Escaping** user text: `{` and `}` open override blocks, and `\` followed by `n`, `N` or `h` is a line break or hard space. The compiler writes `\{` and `\}`, which libass draws as plain braces, and inserts U+2060 (word joiner) after every `\`, so `C:\new\path` renders literally. Control characters, including line breaks, become one space. `tests/test_render.py` renders such text and measures its width.
 * `uppercase` uses Python's Unicode-aware `str.upper()` (`ё → Ё`, `ә → Ә`, `ß → SS`).
 
 #### 5.5.5 Burning: the `ass` filter
 
 ```
-[x3]ass=filename='/work/job-123/subs.ass':fontsdir='/work/job-123/fonts',format=yuv420p[vout]
+[x3]ass=filename=subs.ass,format=yuv420p[vout]
 ```
 
 * `ass` (libass) options in 6.1/7.1: `filename|f`, `original_size`, `fontsdir`, `alpha`, `shaping` (auto | simple | complex). Prefer `ass` over `subtitles` for `.ass` input: it skips the subtitle decoder and honours every ASS feature.
 * `shaping=complex` (HarfBuzz) is what `auto` picks when libass was built with HarfBuzz. It is needed for Arabic and Indic scripts and is harmless for Latin and Cyrillic.
-* **Two levels of escaping** apply to option values inside `-filter_complex`. First escape the value (`\` → `\\`, `'` → `'\\\''`, `:` → `\:`), then quote it with `'…'` at graph level. Simplest of all: make job work directories contain only `[A-Za-z0-9/_-]`. The worker controls those paths, so it can guarantee this.
+* **Two levels of escaping** apply to option values inside `-filter_complex`. First escape the value (`\` → `\\`, `'` → `'\\\''`, `:` → `\:`), then quote it with `'…'` at graph level. The compiler avoids both: FFmpeg runs inside the job's work directory and the filter names the file without a path. This also avoids the `:` in Windows paths.
 
 **Fonts in Docker (Linux).** libass resolves `Fontname` through fontconfig and, additionally, from `fontsdir`. Font problems in containers are almost always one of: the font is not installed, the fontconfig cache is stale, or the `Fontname` does not match the font's **family name**.
 
@@ -454,8 +458,8 @@ COPY assets/fonts/ /usr/local/share/fonts/clipforge/
 RUN fc-cache -f && fc-list : family | sort -u > /usr/local/share/fonts/clipforge/INSTALLED.txt
 ```
 
-Rules for the renderer (not implemented yet):
-1. Before rendering, resolve every `font_family` in the timeline with `fc-match -f '%{family}' "<family>"`. If the match is not the requested family, fail validation with a clear message ("font 'Inter' not installed; got 'DejaVu Sans'"), unless the style sets `font_file`, which is copied into the job's `fontsdir`.
+Rules for the renderer (rule 1 is implemented; the others wait for the Docker image and `font_file`):
+1. Before rendering, look up every font family that the timeline uses in the output of `fc-list : family`. A missing family is a warning ("font 'Inter' is not installed, another one is used"), because the video is still usable. On Windows there is no `fc-list`, so the warning says that the fonts were not checked.
 2. Ship fonts with **wide Cyrillic coverage** as defaults. Inter, DejaVu and Noto Sans all cover Russian and the Kazakh letters Ә Ғ Қ Ң Ө Ұ Ү Һ І (checked with `fc-list ':charset=04d9 049b 0493'`). The stress template renders them.
 3. The job's `fontsdir` is always passed, even if empty, so per-job fonts never require a cache rebuild.
 4. Pin the Debian release and the `ffmpeg` package version in the image. libass and HarfBuzz versions change glyph metrics slightly, and that breaks pixel-diff tests.
@@ -515,9 +519,15 @@ Inputs: `-i 00_hook.png -i 01_point_ratio.png -i 02_point_fps.png -i 03_point_lo
 * the `xfade` offsets of `educational_explainer` are those worked out in 5.3, and the scene starts of `travel_cinematic_broll` fall on beats 0, 4, 8, 10, 12, 16, 24, 32, 34, 36, 40 and 44;
 * timelines that break the rules in section 3 are rejected with a message about the broken rule.
 
+`tests/test_compiler.py` and `tests/test_captions.py` check the filter graph, the arguments and the subtitle file without FFmpeg, including the example in section 6 and the ASS lines shown in 5.5.
+
+`tests/test_render.py` renders short timelines in CI with FFmpeg 6.1 and 8.0 on Linux and the current Chocolatey build on Windows. It checks size, frame rate, exact frame count and the audio stream with ffprobe, and compares the colours of decoded frames for scenes, fit modes, pan, trim, speed, loop, transitions, effects, captions, highlight colours and special characters (the last on Linux only). It also measures loudness and ducking.
+
+`tests/test_templates_render.py` renders the five templates at 1080x1920 with generated media and checks length, exact frame count, loudness within 1 LU of the target, and that no scene is empty. CI uploads one frame per second of each as `template-frames`.
+
 ### 7.2 While drafting (not reproducible from this repository)
 
-The rest of this section records runs made while the specification was written, with a draft compiler and synthetic assets that were not kept. Treat these figures as notes that guided the design, not as results: they have to be measured again once the compiler exists.
+The rest of this section records runs made while the specification was written, with a draft compiler and synthetic assets that were not kept. Treat these figures as notes that guided the design, not as results: they have to be measured again with the compiler in this repository.
 
 Environment: FFmpeg **6.1.1** (Ubuntu build with libass, libfreetype, libfontconfig, libfribidi, libharfbuzz), Python 3.13, Pydantic 2.13.5, jsonschema 4.26 (Draft 2020-12), 4 vCPU / 15 GB RAM, no GPU. Assets were synthetic: `testsrc2` images and clips at the aspect ratios each template needs, band-limited gated noise as a speech stand-in (2.6 s on, 1.4 s off), synthesised tones as music.
 

@@ -1,46 +1,98 @@
 # clipforge-pipeline
 
-A JSON format that describes a short vertical video (scenes, transitions, captions, audio), a
-validator for it, and the job queue and FFmpeg process runner that a renderer needs.
-
-**It does not render a timeline yet.** The step that turns a timeline into an FFmpeg command is
-specified in [TIMELINE_SPEC.md](TIMELINE_SPEC.md) section 5, but its code is not in this repository.
+Describe a short vertical video in one JSON file (scenes, transitions, captions, audio) and render it
+to an MP4 with FFmpeg. The repository also has the job queue and the worker loop to run renders in the
+background.
 
 | Part | State |
 |---|---|
 | Timeline models, validation and timing arithmetic, `clipforge validate` | works, tested |
 | JSON Schema for editors and other languages | generated from the models, tested |
+| Timeline to FFmpeg compiler, `clipforge render` | works on Linux and Windows; CI renders and checks real videos, see [what is supported](#what-the-renderer-supports) |
+| FFmpeg runner: progress, timeouts, stall detection, kills the whole process group | works, tested with real FFmpeg |
 | SQLite job queue: deduplication, leases, retries, cancel, event log | works, tested |
-| FFmpeg runner: progress, timeouts, stall detection, process-group kill | works on Linux, tested with real FFmpeg; needs POSIX process groups, so not on Windows |
-| Worker loop: claim, render, publish atomically, clean up | works, tested with FFmpeg test patterns |
-| Timeline to FFmpeg compiler, `clipforge render` | specified, not written |
+| Worker loop: claim, render, publish atomically, clean up | works, tested with a real timeline |
 | HTTP API, WebSocket events, Redis backend, Docker image, benchmark | designed, not written |
 
-## Try it
+## Make a video
 
-Python 3.12 or newer. FFmpeg is needed only for the runner tests, which are skipped without it.
+You need Python 3.12 or newer and FFmpeg 6.1 or newer on `PATH`, built with libass and libx264. The
+usual packages have both: `apt install ffmpeg`, `choco install ffmpeg`.
 
 ```bash
 git clone https://github.com/foxfordkz-cyber/clipforge-pipeline
 cd clipforge-pipeline
 python -m venv .venv
 source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install -e .
+
+python examples/demo/make_demo.py
+```
+
+The last command makes the pictures and the sound with FFmpeg's own generators, so nothing is
+downloaded, and then renders [`examples/demo/timeline.json`](examples/demo/timeline.json) to `demo.mp4`:
+12.7 seconds, 1080x1920. To see it without installing anything, open the newest successful run on the
+[Actions page](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions) and download the
+`demo-video` artifact (GitHub asks you to sign in for that).
+
+For your own timeline:
+
+```bash
+clipforge validate timeline.json
+clipforge render timeline.json -o out.mp4 --assets my-files
+```
+
+Paths in the timeline are relative to `--assets`. Without it, they are relative to the folder of the
+timeline. The files in `templates/` are examples of the format. They name pictures and sound that are not
+included, so they pass `validate` but do not render until you add those files.
+
+## What the renderer supports
+
+| Feature | State |
+|---|---|
+| Image scenes with pan and zoom, video scenes (trim, speed, loop or freeze), colour scenes | yes |
+| Fit modes `cover`, `contain`, `blur_pad` | yes |
+| Cuts and all transitions of the format | yes |
+| Colour grade, vignette, grain | yes |
+| Captions: `static`, `karaoke_fill`, `karaoke_sweep`, `active_word`, `word_pop`; callouts | yes |
+| Audio tracks: start, trim, loop, volume, fades, ducking, loudness in one or two passes | yes |
+| Scene lengths in beats | yes |
+| Captions from a file (`subtitles.source: "file"`) | refused |
+| Fonts from a file (`font_file`) | refused; install the font on the system |
+| HEVC (`libx265`), MOV container | refused |
+| `beat_grid.offset` other than 0, transparent scene or background colours | refused |
+| The sound of a video clip | not used; add the file as an audio track too |
+
+"Refused" means that `clipforge render` stops before it starts FFmpeg and names the feature.
+`clipforge validate` accepts these timelines, because they are valid in the format.
+
+A font that is not installed is a warning, not an error: libass draws the text with another font. The
+check uses `fc-list`, which Windows does not have, so there the warning only says that the fonts were not
+checked.
+
+Text from a timeline is written to a subtitle file and never becomes part of the FFmpeg command or filter
+graph. The tests render braces, quotes, colons, backslashes, percent signs, and Cyrillic and Kazakh
+letters, and check that every character is drawn. That check needs the DejaVu Sans Mono font and
+`fc-list`, so it runs only on Linux.
+
+### Windows
+
+CI runs the tests on Windows with FFmpeg from Chocolatey. There are two differences. Windows has no
+process groups or `SIGTERM`, so a timeout or a cancel ends the FFmpeg process tree at once with
+`taskkill`, without the few seconds that Linux gives FFmpeg to close its files. The stall test needs a
+FIFO, so it runs only on Linux.
+
+## Run the tests
+
+```bash
 python -m pip install -e ".[dev]"
-
-clipforge validate templates
-python -m pytest
+python -m pytest            # without FFmpeg, the tests that need it are skipped
+python -m pytest -m slow    # the five templates at full size; takes minutes
 ```
 
-`clipforge validate` takes files or directories, prints the computed length of each timeline, and
-exits with 1 if any is invalid:
-
-```
-ok     templates/educational_explainer.json: 5 scenes, 29.600 s, 888 frames at 30 fps
-error  broken.json
-         timeline: Value error, scene 'b' (1.000s) is too short for its transitions (0.500s in + 0.500s out)
-```
-
-The templates name images, clips and audio that are not included. Validation does not open them.
+CI runs them with FFmpeg 6.1 and 8.0 on Linux and with the current Chocolatey build on Windows. The render
+tests read the result with ffprobe (size, frame rate, exact number of frames, audio stream) and compare
+the colours of decoded frames, so a black or empty video fails.
 
 ## How the queue behaves
 
@@ -58,14 +110,15 @@ The queue is one SQLite file, so it needs no server. It is meant for one machine
   always sees how a job ended.
 
 The code is in [`sqlite_queue.py`](src/clipforge/queue/sqlite_queue.py) and
-[`loop.py`](src/clipforge/worker/loop.py), and the tests for these rules are in
-[`tests/test_queue.py`](tests/test_queue.py) and [`tests/test_worker.py`](tests/test_worker.py).
+[`loop.py`](src/clipforge/worker/loop.py). The worker is a library: `worker_main(queue, render_job, ...)`
+with `render_job` from [`render.py`](src/clipforge/render.py) renders queued timelines. The tests for these rules
+are in [`tests/test_queue.py`](tests/test_queue.py) and [`tests/test_worker.py`](tests/test_worker.py).
 
 ## Documents
 
-* [TIMELINE_SPEC.md](TIMELINE_SPEC.md): the format, its rules, and the FFmpeg filter graph each part should become
+* [TIMELINE_SPEC.md](TIMELINE_SPEC.md): the format, its rules, and the FFmpeg filter graph that each part becomes
 * [WORKER_ARCHITECTURE.md](WORKER_ARCHITECTURE.md): the queue and worker design, and why SQLite and ARQ were chosen
-* [BENCHMARK_PLAN.md](BENCHMARK_PLAN.md): how rendering should be measured once the compiler exists
+* [BENCHMARK_PLAN.md](BENCHMARK_PLAN.md): how rendering should be measured. Nothing has been measured with this compiler yet
 
-The render times, loudness and bitrate figures in these documents were recorded while drafting, with a
-compiler that was not kept. They cannot be reproduced from this repository.
+The render times, loudness and bitrate figures in these documents were recorded while drafting, with an
+earlier compiler that was not kept. They do not describe the compiler in this repository.

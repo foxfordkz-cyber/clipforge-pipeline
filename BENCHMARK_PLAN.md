@@ -1,6 +1,6 @@
 # clipforge-pipeline — Benchmark Plan
 
-Status: plan. The harness (Appendix A) imports the timeline compiler, which is not in this repository, so it cannot run yet · Companion docs: `TIMELINE_SPEC.md`, `WORKER_ARCHITECTURE.md`
+Status: plan. The harness (Appendix A) was written for an earlier compiler and has not been ported to `clipforge.compiler`, so it cannot run yet · Companion docs: `TIMELINE_SPEC.md`, `WORKER_ARCHITECTURE.md`
 
 This plan defines a reproducible benchmark for rendering 1080×1920 vertical timelines of 15 s, 30 s and 60 s
 inside Docker, measuring **render time, peak RAM, CPU usage and output bitrate**. The harness in Appendix A
@@ -252,8 +252,8 @@ What the pilot shows:
 
 ## Appendix A — `bench/run_bench.py` (cannot run yet)
 
-Becomes `clipforge/bench/__main__.py` once `clipforge.compiler` exists. It is kept here, and not as a file, because
-both of its import paths need that compiler.
+To become `clipforge/bench/__main__.py`. It is kept here, and not as a file, because it calls functions of the earlier
+compiler (`build`, `parse_loudnorm_json`, `encode_args`) that `clipforge.compiler` does not have.
 
 ```python
 #!/usr/bin/env python3
