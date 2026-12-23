@@ -67,6 +67,11 @@ and 7 % on the EPYC 9V45. Peak memory varies more, by about 10 %.
   starts and keeps the upscaled pictures until their turn comes. In [another test](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51316708546),
   with one render each, a picture added about 150 MiB, a clip 90 MiB and a plain colour 10 MiB.
 
+**Tried and dropped:** converting a picture to its final pixel format before the effects, not after, so that the vignette
+has fewer colour samples to work on. A small test on one CPU made a picture scene 19 % faster. A comparison with five
+runs of each version on another CPU, a Xeon 6975P-C, made it 30 % slower, the demo 11 % and `dark_folklore_story` 20 %
+slower, and graded colours shifted a little ([run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51322223837)). Why the two disagree is not known.
+
 ## 2. How it is measured
 
 [`benchmarks/render_benchmark.py`](benchmarks/render_benchmark.py) runs the `clipforge render` command, the same
@@ -118,8 +123,8 @@ It writes `results.json`, with every single run, and `results.md` to `bench-resu
   same machine, best in the same run.
 * **Real footage.** The pictures are generated. Camera footage is noisier, so expect larger files and slower
   encoding.
-* **Other timelines.** 60 fps, film grain, `supersample` other than 4, large source files and videos longer than a
-  minute have not been measured.
+* **Other timelines.** 60 fps, `supersample` above 4, large source files and videos longer than a minute have not been
+  measured. Film grain has been measured only once, in the comparison at the end of section 1.
 * **Several renders at once**, and a container with limited memory or CPU, have not been measured.
 * **Windows and macOS** have not been measured.
 
@@ -149,7 +154,9 @@ is too low ends the render instead of slowing it down. `--network none` proves t
 ### 4.3 Settings that should follow from measurements
 
 * **Timeout.** `render_timeout()` allows 120 s plus 6 s per second of video, and twice that at 60 fps. The slowest case above
-  needs 2.6 s per second of video. 60 fps and film grain have not been measured, so the factor is not calibrated yet.
+  needs 2.6 s per second of video. In the comparison linked above, `dark_folklore_story` (40 s, six pictures
+  with grade, vignette and film grain) needed 2.7 s per second on a CPU that is faster than that one. 60 fps has not been
+  measured. So the factor is not calibrated yet.
 * **Memory limit of a worker.** 1.5 times the highest peak of the longest timeline it accepts.
 
 ### 4.4 A check that fails when rendering gets slower
