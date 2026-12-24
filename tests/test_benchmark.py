@@ -61,7 +61,8 @@ def test_comparison_table_shows_the_change_of_the_medians():
     def runs(seconds, mib, buffer):
         return [{"wall_s": s, "peak_mib": mib, "bytes": 9_000_000, "lowest_buffer": buffer} for s in seconds]
 
-    picture = {"ssim": 0.9991, "worst_frame": 0.98, "worst_at_s": 1.5, "frames": 30, "frames_wanted": 30,
+    picture = {"ssim": 0.9991, "worst_frame": 0.98, "worst_at_s": 1.5, "moved_frames": 0,
+               "worst_frame_lined_up": 0.98, "frames": 30, "frames_wanted": 30,
                "frames_on_time": True}
     env = {"date": "2026-01-02", "commit": "0123456789", "runner": "r", "cpu": "c", "cpus": 4, "memory_gib": 15.6,
            "ffmpeg": "8", "run": None}
@@ -69,9 +70,15 @@ def test_comparison_table_shows_the_change_of_the_medians():
         "x": {"before": runs((30, 10, 20), 1000, 0.3), "after": runs((16, 15, 11), 500, 0.2), "picture": picture,
               "sound": {"before": 700, "after": -1}}}})
     assert "| x | 20.0 (10.0–30.0) | 15.0 (11.0–16.0) | -25% | 1000 (1000–1000) | 500 (500–500) | 9.00 | 9.00 |" in table
-    assert "| x | 0.9991 | 0.9800 at 1.5 s | 30 of 30 | yes |" in table
+    assert "| x | 0.9991 | 0.9800 at 1.5 s | 0 | 0.9800 | 30 of 30 | yes |" in table
     assert "| x | 700 | OTHER LENGTH |" in table
     assert "| x | 0.30 | 0.20 |" in table
+
+
+def test_frames_that_moved_by_one_are_found():
+    """Old frames 1 and 2 are shown one frame later in the new video, frame 4 one frame earlier."""
+    assert compare_versions.lined_up([1, 0.5, 0.6, 1, 0.5], [0.5, 0.99, 0.98, 0.5], [0.5, 0.5, 0.5, 0.97]) == (3, 0.97)
+    assert compare_versions.lined_up([0.99, 0.8], [0.5], [0.5]) == (0, 0.8)
 
 
 def test_buffer_level_falls_with_frames_that_are_larger_than_the_limit(monkeypatch):

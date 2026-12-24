@@ -169,12 +169,12 @@ Notation: `W x H` canvas, `F` fps, `d_k` duration of scene *k* in seconds, `D_k 
 Every scene stream is forced into one canonical form, because `xfade` requires (FFmpeg docs) that "both inputs must be constant frame-rate and have the same resolution, pixel format, frame rate and timebase":
 
 ```
-<scene chain>,fps=F,trim=end_frame=D_k,settb=AVTB,setpts=PTS-STARTPTS,
+<scene chain>,fps=F,trim=end_frame=D_k,settb=1/F,setpts=PTS-STARTPTS,
 scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[s_k]
 ```
 
 * `trim=end_frame=D_k` makes the frame count exact, so offsets computed in 5.3 are exact.
-* `settb=AVTB` gives every scene the same timebase. Without it, `xfade` fails with a timebase mismatch when a PNG scene meets an MP4 scene.
+* `settb=1/F` gives every scene the same timebase, in which a frame is exactly 1. Without a common one, `xfade` fails with a timebase mismatch when a PNG scene meets an MP4 scene. With microseconds (`AVTB`) the rounding of one `xfade` adds to the next, and in a chain of them some transitions start one frame too early or too late.
 * A picture is converted once, before it moves (5.2), so its chain ends after `setpts`.
 * `scale=out_color_matrix=bt709` matters: converting RGB images to YUV uses the BT.601 matrix by default, while the file is tagged BT.709, which shifts colours (reds go orange). Video sources keep their own matrix because `in_color_matrix` defaults to `auto`.
 
@@ -271,7 +271,7 @@ S_k      = Σ_{i<k} (d_i − t_i)                 (output start of scene k; S_0 
 T        = Σ_{i=0..N−1} d_i − Σ_{k=0..N−2} t_k
 ```
 
-Equivalently, as the compiler builds it: keep a running length `L` (starting at `L = d_0`). For each *k*: if `t_k = 0`, emit `concat=n=2:v=1:a=0` and `L += d_{k+1}`; else emit `xfade=transition=…:duration=t_k:offset=L−t_k` and `L += d_{k+1} − t_k`. Cuts use `concat` because `xfade` with a 0-length duration is not a cut. The final `L` must equal `T`; the compiler asserts it.
+Equivalently, as the compiler builds it: keep a running length `L` (starting at `L = d_0`). For each *k*: if `t_k = 0`, emit `concat=n=2:v=1:a=0,settb=1/F` (`concat` itself counts in microseconds) and `L += d_{k+1}`; else emit `xfade=transition=…:duration=t_k:offset=L−t_k` and `L += d_{k+1} − t_k`. Cuts use `concat` because `xfade` with a 0-length duration is not a cut. The final `L` must equal `T`; the compiler asserts it.
 
 **Worked example** (`educational_explainer.json`): `d = [3.2, 8, 8, 8, 4]`, `t = [0.4, 0.4, 0.4, 0.4]`.
 
@@ -514,9 +514,9 @@ Do not use a `-bookworm` base: Debian 12's `ffmpeg` package is 5.1. Debian 13 (t
 [s0y]zoompan=z='1+(0.1)*(1-pow(1-(on/95),2))':x='max(0,min(iw-iw/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*iw-iw/zoom/2))':y='max(0,min(ih-ih/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*ih-ih/zoom/2))':d=97:s=1080x1920:fps=30,setsar=1[s0ym];
 [s0u]zoompan=z='1+(0.1)*(1-pow(1-(on/95),2))':x='0.5+max(0,min(iw-iw/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*iw-iw/zoom/2))':y='0.5+max(0,min(ih-ih/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*ih-ih/zoom/2))':d=97:s=540x960:fps=30,setsar=1[s0um];
 [s0v]zoompan=z='1+(0.1)*(1-pow(1-(on/95),2))':x='0.5+max(0,min(iw-iw/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*iw-iw/zoom/2))':y='0.5+max(0,min(ih-ih/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*ih-ih/zoom/2))':d=97:s=540x960:fps=30,setsar=1[s0vm];
-[s0ym][s0um][s0vm]mergeplanes=format=yuv420p:map1s=1:map2s=2,setparams=range=tv:colorspace=bt709,fps=30,trim=end_frame=96,settb=AVTB,setpts=PTS-STARTPTS[s0];
+[s0ym][s0um][s0vm]mergeplanes=format=yuv420p:map1s=1:map2s=2,setparams=range=tv:colorspace=bt709,fps=30,trim=end_frame=96,settb=1/30,setpts=PTS-STARTPTS[s0];
 … [s1], [s2], [s3] same form …
-color=c=0x101828:s=1080x1920:r=30:d=4.033333,fps=30,trim=end_frame=120,settb=AVTB,setpts=PTS-STARTPTS,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[s4];
+color=c=0x101828:s=1080x1920:r=30:d=4.033333,fps=30,trim=end_frame=120,settb=1/30,setpts=PTS-STARTPTS,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[s4];
 [s0][s1]xfade=transition=slideleft:duration=0.4:offset=2.8[x0];
 [x0][s2]xfade=transition=slideleft:duration=0.4:offset=10.4[x1];
 [x1][s3]xfade=transition=slideleft:duration=0.4:offset=18[x2];

@@ -159,6 +159,34 @@ def test_a_slow_move_takes_every_step_that_the_upscaled_picture_allows(tmp_path)
 
 
 @needs_ffmpeg
+@pytest.mark.parametrize("cuts", [False, True])
+def test_every_transition_starts_and_ends_on_its_frame(tmp_path, cuts):
+    """Many short scenes in one FFmpeg run, with lengths that are no whole number of microseconds."""
+    rng, names = random.Random(3), [f"s{i}" for i in range(24)]
+    tl = timeline([color(name, rng.randint(16, 25) / 30, (GREEN, RED, BLUE)[i % 3]) for i, name in enumerate(names)],
+                  transitions=[{"from_scene": a, "to_scene": b, "type": "fade", "duration": rng.randint(4, 7) / 30}
+                               for i, (a, b) in enumerate(pairwise(names)) if not (cuts and i % 3 == 0)])
+
+    async def emit(event):
+        pass
+
+    out = asyncio.run(render_timeline(tl, tmp_path, tmp_path, emit, part_seconds=1e9))
+    pixels = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(out), "-vf", "crop=2:2:100:100,format=rgb24", "-f", "rawvideo", "-"],
+                            check=True, capture_output=True).stdout
+    shown = [tuple(pixels[i:i + 3]) for i in range(0, len(pixels), 12)]
+    lengths, overlaps = compiler._frames(tl)
+    assert len(shown) == sum(lengths) - sum(overlaps)
+    begin = 0
+    for i, (length, before, after) in enumerate(zip(lengths, [0, *overlaps], [*overlaps, 0])):
+        rgb, following = ((GREEN, RED, BLUE)[n % 3] for n in (i, i + 1))
+        alone = shown[begin + before:begin + length - after]
+        assert all(near(seen, rgb, 6) for seen in alone), f"scene {i} from frame {begin + before}: {alone}"
+        if after:  # xfade shows the first scene alone in the first frame of a transition, the second one from the next on
+            assert not near(shown[begin + length - after + 1], rgb, 6) and not near(shown[begin + length - 1], following, 6), f"after scene {i}"
+        begin += length - after
+
+
+@needs_ffmpeg
 def test_sound_stays_in_step_with_the_picture_in_every_part(tmp_path):
     """The colour changes every second. A tone sounds exactly while the picture is green."""
     sound(tmp_path / "tone.wav", "0.3*sin(2*PI*1000*t)*lt(mod(t,2),1)", 12)

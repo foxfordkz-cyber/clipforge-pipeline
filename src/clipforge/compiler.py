@@ -182,7 +182,7 @@ def _scene(k: int, s: Scene, length: int, first: int, stop: int, tl: Timeline, m
         head.append(_fit(k, s.fit, w, h, tl.canvas.background_color))
     else:
         head = [f"color=c={_rgb(s.color)}:s={w}x{h}:r={fps}:d={spare}"]
-    exact = [f"fps={fps}", f"trim=end_frame={frames}", "settb=AVTB", "setpts=PTS-STARTPTS"]
+    exact = [f"fps={fps}", f"trim=end_frame={frames}", f"settb=1/{fps}", "setpts=PTS-STARTPTS"]
     if isinstance(s, ImageScene):  # graded and converted already, see _still
         return inputs, ",".join([*head, *_lens(s.fx), *exact]) + f"[s{k}]"
     return inputs, ",".join([*head, *_grade(s.fx), *_lens(s.fx), *exact, f"scale={BT709}", "format=yuv420p"]) + f"[s{k}]"
@@ -231,6 +231,8 @@ def _video(tl: Timeline, media: MediaMap, captions: bool, part: tuple[int, int] 
             chains.append(chain)
             shown.append((k, stop - first))
         begin += lengths[k] - (overlaps[k] if k < len(overlaps) else 0)
+    # Time is counted in frames (settb). In microseconds the rounding of one xfade adds to the next one, and a later
+    # transition starts a frame too early or too late.
     (k, length), *rest = shown
     last = f"s{k}"
     for k, frames in rest:
@@ -238,7 +240,7 @@ def _video(tl: Timeline, media: MediaMap, captions: bool, part: tuple[int, int] 
             kind = kinds[tl.scenes[k - 1].id, tl.scenes[k].id]
             join = f"xfade=transition={kind}:duration={num(overlap / fps)}:offset={num((length - overlap) / fps)}"
         else:
-            join = "concat=n=2:v=1:a=0"
+            join = f"concat=n=2:v=1:a=0,settb=1/{fps}"
         chains.append(f"[{last}][s{k}]{join}[x{k - 1}]")
         last, length = f"x{k - 1}", length + frames - overlap
     burn = f"ass=filename={CAPTIONS_FILE}," if captions else ""
