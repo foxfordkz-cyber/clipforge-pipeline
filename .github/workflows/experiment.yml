@@ -20,10 +20,12 @@ jobs:
       fail-fast: false
       matrix:
         run:
-          - "experiments/shift.py '30 s'"
-          - "experiments/where.py 'picture, contain'"
-          - "-m pytest -v -rs --durations=5 tests/test_parts.py"
-          - "-m pytest -v -rs --durations=5 tests/test_render.py tests/test_runner.py tests/test_compiler.py"
+          - "experiments/mutate.py"
+          - "experiments/where.py 'picture, contain' plain"
+          - "experiments/where.py 'picture, blur_pad' plain"
+          - "experiments/where.py 'picture, not moving' plain"
+          - "experiments/where.py 'picture' plain"
+          - "-m pytest -q tests/test_benchmark.py"
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:

@@ -92,13 +92,20 @@ def lowest_buffer(video: Path, kbps: int, fps: int) -> float:
     return round(lowest / size, 3)
 
 
-def sound_difference(a: Path, b: Path) -> int:
+def sound(video: Path) -> array:
+    return array("h", subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(video), "-map", "0:a", "-f", "s16le", "-"],
+                                     check=True, capture_output=True).stdout)
+
+
+def sound_difference(x: array, y: array) -> int:
     """The largest difference between two samples at the same time, of 32768. -1 when the lengths differ."""
-    x, y = (array("h", subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(v), "-map", "0:a", "-f", "s16le", "-"],
-                                      check=True, capture_output=True).stdout) for v in (a, b))
     if len(x) != len(y):
         return -1
     return 0 if x == y else max(abs(p - q) for p, q in zip(x, y))
+
+
+def largest(differences: list[int]) -> int | None:
+    return None if not differences else -1 if -1 in differences else max(differences)
 
 
 def same_picture(doc: dict, assets: Path, work: Path, before: Path) -> dict:
@@ -113,8 +120,7 @@ def same_picture(doc: dict, assets: Path, work: Path, before: Path) -> dict:
     times = frame_times(new)
     result = {"ssim": round(mean(values), 5), "worst_frame": round(min(values), 5), "worst_at_s": round(values.index(min(values)) / fps, 2),
               "frames": len(values), "frames_wanted": frames,
-              "frames_on_time": len(times) == frames and all(abs(t - i / fps) < 0.001 for i, t in enumerate(times)),
-              "sound_difference": sound_difference(new, old)}
+              "frames_on_time": len(times) == frames and all(abs(t - i / fps) < 0.001 for i, t in enumerate(times))}
     for video in (old, new):
         video.unlink()
     return result
@@ -131,11 +137,14 @@ def markdown(results: dict) -> str:
         lines.append(" | ".join([f"| {name}", *(spread([r["wall_s"] for r in runs], 1) for runs in (old, new)), f"{change:+.0%}",
                                  *(spread([r["peak_mib"] for r in runs], 0) for runs in (old, new)),
                                  *(f"{median(r['bytes'] for r in runs) / 1e6:.2f}" for runs in (old, new))]) + " |")
-    lines += ["", "| Case | SSIM, all frames | Worst frame | Frames | Every frame on time | Largest sound difference, of 32768 |", "|---|---|---|---|---|---|"]
+    lines += ["", "| Case | SSIM, all frames | Worst frame | Frames | Every frame on time |", "|---|---|---|---|---|"]
     for name, case in results["cases"].items():
         q = case["picture"]
         lines.append(f"| {name} | {q['ssim']:.4f} | {q['worst_frame']:.4f} at {q['worst_at_s']} s | {q['frames']} of {q['frames_wanted']} | "
-                     f"{'yes' if q['frames_on_time'] else 'NO'} | {q['sound_difference']} |")
+                     f"{'yes' if q['frames_on_time'] else 'NO'} |")
+    lines += ["", "| Largest difference between two sound samples, of 32768 | Before, against its first run | After, against the first run of before |", "|---|---|---|"]
+    lines += [f"| {name} | " + " | ".join({None: "only one run", -1: "OTHER LENGTH"}.get(d, str(d)) for d in case["sound"].values()) + " |"
+              for name, case in results["cases"].items()]
     limited = {name: case for name, case in results["cases"].items() if "lowest_buffer" in case["before"][0]}
     if limited:
         lines += ["", "| Bitrate limit: lowest level of the player's buffer (below 0 it stalls) | Before | After |", "|---|---|---|"]
@@ -163,7 +172,8 @@ def main() -> None:
     chosen = {name: docs[name] for name in args.cases}
     folders = make_assets(chosen, work)
     results = {name: {"before": [], "after": []} for name in chosen}
-    files = {}
+    files, first_sound = {}, {}
+    differences = {name: {"before": [], "after": []} for name in chosen}
     for i, (name, doc) in enumerate(chosen.items()):
         files[name] = work / f"case{i}.json"
         files[name].write_text(json.dumps(doc), encoding="utf-8")
@@ -173,10 +183,16 @@ def main() -> None:
             versions = [("before", before), ("after", ROOT / "src")]
             for label, source in versions[::-1] if number % 2 else versions:
                 case[label].append(render(files[name], work / "out.mp4", source, folders[name]))
+                heard = sound(work / "out.mp4")
+                if name in first_sound:
+                    differences[name][label].append(sound_difference(heard, first_sound[name]))
+                else:
+                    first_sound[name] = heard
                 if limit := chosen[name]["export_preset"].get("max_bitrate_kbps"):
                     case[label][-1]["lowest_buffer"] = lowest_buffer(work / "out.mp4", limit, chosen[name]["canvas"].get("fps", 30))
                 print(f"{number + 1}/{args.runs} {name}, {label}: {case[label][-1]}", flush=True)
     for name, doc in chosen.items():
+        results[name]["sound"] = {label: largest(found) for label, found in differences[name].items()}
         results[name]["picture"] = same_picture(doc, folders[name], work, before)
         print(f"{name}: {results[name]['picture']}", flush=True)
 
@@ -184,8 +200,9 @@ def main() -> None:
     (args.output / "compare.json").write_text(json.dumps(report, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     (args.output / "compare.md").write_text(markdown(report), encoding="utf-8")
     print(markdown(report))
-    if wrong := [n for n, c in results.items() if not c["picture"]["frames_on_time"] or c["picture"]["frames"] != c["picture"]["frames_wanted"]]:
-        sys.exit(f"wrong number or time of frames: {', '.join(wrong)}")
+    if wrong := [n for n, c in results.items() if not c["picture"]["frames_on_time"] or c["picture"]["frames"] != c["picture"]["frames_wanted"]
+                 or c["sound"]["after"] == -1]:
+        sys.exit(f"wrong number or time of frames, or another length of the sound: {', '.join(wrong)}")
 
 
 if __name__ == "__main__":

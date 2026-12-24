@@ -12,6 +12,9 @@ from compare_versions import NEARLY_LOSSLESS, cases, frame_ssim, make_assets, pr
 
 name = sys.argv[1]
 doc = cases()[name]
+if "plain" in sys.argv:  # no vignette: its dither is random
+    for scene in doc["scenes"]:
+        scene["fx"] = None
 work = Path("/tmp/where")
 folder = make_assets({name: doc}, work)[name]
 work.mkdir(exist_ok=True)
