@@ -20,10 +20,8 @@ jobs:
       fail-fast: false
       matrix:
         run:
-          - "experiments/mutate.py"
-          - "benchmarks/compare_versions.py before --runs 1 --cases '30 s'"
-          - "-m pytest -v -rs --durations=5 tests/test_parts.py"
-          - "-m pytest -v -rs --durations=5 --ignore=tests/test_parts.py"
+          - "experiments/xfreal.py"
+          - "experiments/where.py '30 s' plain"
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:

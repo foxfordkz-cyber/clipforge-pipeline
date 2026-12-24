@@ -16,7 +16,6 @@ import re
 import runpy
 import subprocess
 import sys
-import threading
 import time
 from datetime import UTC, datetime
 from itertools import pairwise
@@ -93,54 +92,23 @@ def timelines() -> dict[str, dict]:
 # --------------------------------------------------------------------------- one run
 
 
-def ffmpeg_memory(root: int) -> int:
-    """KiB of resident memory of all FFmpeg processes below `root`, added up."""
-    parents, sizes = {}, {}
-    for stat in Path("/proc").glob("[0-9]*/stat"):
-        try:
-            pid, name, rest = re.fullmatch(r"(\d+) \((.*)\) (.*)", stat.read_text().strip(), re.DOTALL).groups()
-        except OSError:  # ended in the meantime
-            continue
-        parents[int(pid)] = int(rest.split()[1])
-        if name == "ffmpeg":
-            sizes[int(pid)] = int(rest.split()[21]) * os.sysconf("SC_PAGE_SIZE") // 1024
-
-    def below(pid: int) -> bool:
-        while pid > 1 and pid != root:
-            pid = parents.get(pid, 0)
-        return pid == root
-
-    return sum(size for pid, size in sizes.items() if below(pid))
-
-
 def render(timeline: Path, out: Path, source: Path | None = None, assets: Path = DEMO) -> dict:
-    """Run the command as a user would, with the clipforge in `source` or the installed one.
+    """Run the command as a user would, with the clipforge in `source` or the installed one, and read what the kernel counted.
 
-    FFmpeg can run as several processes at once, so their memory is added up ten times a second. wait4() knows the
-    exact peak, but only of the largest single process; it is used when it is higher than all samples.
+    wait4() reports the highest memory of any single process below this one. That is FFmpeg: it runs as one process at
+    a time, because the loudness pass and the parts of a long video follow one another.
     """
     command = [sys.executable, "-m", "clipforge.cli", "render", str(timeline), "-o", str(out), "--assets", str(assets)]
     env = os.environ | ({"PYTHONPATH": str(source)} if source else {})
     start = time.perf_counter()
     process = subprocess.Popen(command, stdout=subprocess.DEVNULL, env=env)
-    peak, ended = 0, threading.Event()
-
-    def watch() -> None:
-        nonlocal peak
-        while not ended.wait(0.1):
-            peak = max(peak, ffmpeg_memory(process.pid))
-
-    watcher = threading.Thread(target=watch)
-    watcher.start()
     _, status, used = os.wait4(process.pid, 0)
     wall = time.perf_counter() - start
-    ended.set()
-    watcher.join()
     process.returncode = os.waitstatus_to_exitcode(status)
     if process.returncode:
         sys.exit(f"{timeline.name}: clipforge render failed")
     return {"wall_s": round(wall, 3), "cpu_s": round(used.ru_utime + used.ru_stime, 2),
-            "peak_mib": round(max(peak, used.ru_maxrss) / 1024, 1), "bytes": out.stat().st_size}
+            "peak_mib": round(used.ru_maxrss / 1024, 1), "bytes": out.stat().st_size}
 
 
 def loudness_pass(tl: Timeline) -> float:
