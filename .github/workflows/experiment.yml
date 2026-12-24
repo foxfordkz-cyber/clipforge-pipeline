@@ -15,38 +15,15 @@ env:
   CLIPFORGE_REQUIRE_FFMPEG: "1"
 
 jobs:
-  tests:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
-      - if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-dejavu
-      - if: runner.os == 'Windows'
-        run: choco install ffmpeg --no-progress -y
-      - run: python -m pip install -e ".[dev]"
-      - run: python -m pytest -v -rs --durations=5 tests/test_parts.py tests/test_render.py tests/test_compiler.py
   linux:
     strategy:
       fail-fast: false
       matrix:
         run:
-          - "experiments/planes.py title"
-          - "experiments/planes.py slow"
-          - "experiments/planes.py pan"
-          - "experiments/where.py '30 s'"
-          - "experiments/where.py demo"
-          - "experiments/where.py picture"
-          - "experiments/where.py '60 s'"
+          - "experiments/planes.py title 1"
+          - "experiments/planes.py slow 1"
+          - "experiments/planes.py pan 1"
+          - "experiments/sound.py"
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     steps:

@@ -29,11 +29,11 @@ def up(n=4, more=""):
     return f"scale={1080 * n}:{1920 * n}:force_original_aspect_ratio=increase:flags=lanczos{more}"
 
 
-def move(motion, size="1080x1920"):
+def move(motion, size="1080x1920", add=""):
     z0, z1, x0, x1 = motion
     p = f"(on/{FRAMES - 1})"
-    return (f"zoompan=z='{z0}+({z1 - z0})*{p}':x='max(0,min(iw-iw/zoom,({x0}+({x1 - x0})*{p})*iw-iw/zoom/2))'"
-            f":y='max(0,min(ih-ih/zoom,0.5*ih-ih/zoom/2))':d={FRAMES + 1}:s={size}:fps=30,setsar=1")
+    return (f"zoompan=z='{z0}+({z1 - z0})*{p}':x='{add}max(0,min(iw-iw/zoom,({x0}+({x1 - x0})*{p})*iw-iw/zoom/2))'"
+            f":y='{add}max(0,min(ih-ih/zoom,0.5*ih-ih/zoom/2))':d={FRAMES + 1}:s={size}:fps=30,setsar=1")
 
 
 def variants(motion, fx):
@@ -43,9 +43,9 @@ def variants(motion, fx):
     def chain(*parts):
         return "[0:v]" + ",".join(x for x in parts if x) + f",trim=end_frame={FRAMES}[v]"
 
-    def planes(more=""):
+    def planes(more="", add=""):
         return (f"[0:v]{up(4, to709 + more)},{FIT},format=yuv420p,extractplanes=y+u+v[y][u][v0];[y]{move(motion)}[ym];"
-                f"[u]{move(motion, '540x960')}[um];[v0]{move(motion, '540x960')}[vm];"
+                f"[u]{move(motion, '540x960', add)}[um];[v0]{move(motion, '540x960', add)}[vm];"
                 "[ym][um][vm]mergeplanes=format=yuv420p:map1s=1:map2s=2,setparams=range=tv:colorspace=bt709"
                 + (f",{fx}" if fx else "") + f",trim=end_frame={FRAMES}[v]")
     before = "format=yuv444p" if fx else "format=gbrp"
@@ -54,7 +54,8 @@ def variants(motion, fx):
         "yuv420p": chain(up(4, to709), FIT, "format=yuv420p", move(motion), fx),
         "yuv444p": chain(up(4, to709), FIT, "format=yuv444p", move(motion), "format=yuv420p", fx),
         "planes": planes(),
-        "planes, -384": planes(":out_h_chr_pos=-384"),
+        "planes, +0.5": planes("", "0.5+"),
+        "planes, +0.25": planes("", "0.25+"),
         "finer": chain(up(8), "crop=8640:15360,setsar=1", before, move(motion), fx, TAIL),
     }
 
