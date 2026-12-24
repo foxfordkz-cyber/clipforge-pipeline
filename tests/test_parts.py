@@ -160,30 +160,30 @@ def test_a_slow_move_takes_every_step_that_the_upscaled_picture_allows(tmp_path)
 
 @needs_ffmpeg
 @pytest.mark.parametrize("cuts", [False, True])
-def test_every_transition_starts_and_ends_on_its_frame(tmp_path, cuts):
-    """Many short scenes in one FFmpeg run, with lengths that are no whole number of microseconds."""
-    rng, names = random.Random(3), [f"s{i}" for i in range(24)]
-    tl = timeline([color(name, rng.randint(16, 25) / 30, (GREEN, RED, BLUE)[i % 3]) for i, name in enumerate(names)],
-                  transitions=[{"from_scene": a, "to_scene": b, "type": "fade", "duration": rng.randint(4, 7) / 30}
-                               for i, (a, b) in enumerate(pairwise(names)) if not (cuts and i % 3 == 0)])
-
-    async def emit(event):
-        pass
-
-    out = asyncio.run(render_timeline(tl, tmp_path, tmp_path, emit, part_seconds=1e9))
-    pixels = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(out), "-vf", "crop=2:2:100:100,format=rgb24", "-f", "rawvideo", "-"],
-                            check=True, capture_output=True).stdout
+def test_a_part_has_exactly_its_frames_and_every_transition_is_in_its_place(tmp_path, cuts):
+    """With time in microseconds, the rounding of these 23 transitions adds up to a frame too many. Later parts would be late."""
+    rng = random.Random(7)
+    lengths, overlaps = [rng.randint(16, 25) for _ in range(24)], [rng.randint(4, 7) for _ in range(23)]
+    if cuts:
+        overlaps[::3] = [0] * 8
+    colours = [(GREEN, RED, BLUE)[i % 3] for i in range(24)]
+    tl = timeline([color(f"s{i}", n / 30, rgb) for i, (n, rgb) in enumerate(zip(lengths, colours))],
+                  transitions=[{"from_scene": f"s{i}", "to_scene": f"s{i + 1}", "type": "fade", "duration": n / 30}
+                               for i, n in enumerate(overlaps) if n])
+    frames = sum(lengths) - sum(overlaps)
+    ffmpeg(*compiler.compile_part(tl, {}, (0, frames), "part.mp4"), cwd=tmp_path)
+    pixels = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(tmp_path / "part.mp4"), "-vf", "crop=2:2:100:100,format=rgb24",
+                             "-f", "rawvideo", "-"], check=True, capture_output=True).stdout
     shown = [tuple(pixels[i:i + 3]) for i in range(0, len(pixels), 12)]
-    lengths, overlaps = compiler._frames(tl)
-    assert len(shown) == sum(lengths) - sum(overlaps)
+    assert len(shown) == frames
     begin = 0
-    for i, (length, before, after) in enumerate(zip(lengths, [0, *overlaps], [*overlaps, 0])):
-        rgb, following = ((GREEN, RED, BLUE)[n % 3] for n in (i, i + 1))
-        alone = shown[begin + before:begin + length - after]
-        assert all(near(seen, rgb, 6) for seen in alone), f"scene {i} from frame {begin + before}: {alone}"
-        if after:  # xfade shows the first scene alone in the first frame of a transition, the second one from the next on
-            assert not near(shown[begin + length - after + 1], rgb, 6) and not near(shown[begin + length - 1], following, 6), f"after scene {i}"
-        begin += length - after
+    for i, rgb in enumerate(colours):
+        before, after = [0, *overlaps, 0][i:i + 2]
+        end = begin + lengths[i]
+        assert all(near(seen, rgb, 6) for seen in shown[begin + before:end - after]), f"scene {i} is not alone"
+        if after:  # xfade starts with a frame of the old scene alone and ends with one that is almost the new scene
+            assert not near(shown[end - after + 1], rgb, 6) and not near(shown[end - 1], colours[i + 1], 6), f"after scene {i}"
+        begin = end - after
 
 
 @needs_ffmpeg

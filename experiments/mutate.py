@@ -4,7 +4,7 @@ import sys
 from pathlib import Path
 
 for file, old, new, test in (
-    ("src/clipforge/compiler.py", 'f"settb=1/{fps}", "setpts', '"settb=AVTB", "setpts', "every_transition and False"),
+    ("src/clipforge/compiler.py", 'f"settb=1/{fps}", "setpts', '"settb=AVTB", "setpts', "exactly_its_frames and False"),
     ("src/clipforge/compiler.py", "_move(k, s.motion, length, first, frames, w, h, fps) if", "_zoompan(s.motion, length, first, frames, w, h, fps) if", "every_step"),
     ("src/clipforge/render.py", "buffer = compiler.buffer_after(", "_ = compiler.buffer_after(", "bitrate_limit"),
 ):

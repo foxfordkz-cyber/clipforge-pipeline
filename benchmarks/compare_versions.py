@@ -65,22 +65,11 @@ def without_grain(doc: dict) -> dict:
     return doc
 
 
-def frame_ssim(video: Path, reference: Path, skip: int = 0, skip_reference: int = 0) -> list[float]:
-    """One value per frame. 1 means identical. `skip` frames at the start of a file are left out."""
-    graph = ";".join(f"[{i}:v]trim=start_frame={n},setpts=PTS-STARTPTS[v{i}]" for i, n in enumerate((skip, skip_reference)))
+def frame_ssim(video: Path, reference: Path) -> list[float]:
+    """One value per frame. 1 means identical. Frames are matched by their time."""
     report = output("ffmpeg", "-v", "error", "-nostdin", "-i", str(video), "-i", str(reference),
-                    "-lavfi", f"{graph};[v0][v1]ssim=stats_file=-:shortest=1", "-an", "-f", "null", "-")
+                    "-lavfi", "[0:v][1:v]ssim=stats_file=-", "-an", "-f", "null", "-")
     return [float(x) for x in re.findall(r"All:([\d.]+)", report)]
-
-
-def lined_up(same_time: list[float], one_later: list[float], one_earlier: list[float]) -> tuple[int, float]:
-    """How many frames of the old video are shown one frame later or earlier in the new one, and the worst frame then.
-
-    one_later[i] compares frame i of the old video with frame i + 1 of the new one, one_earlier[i] frame i + 1 of the
-    old with frame i of the new.
-    """
-    best = [max(v, *one_later[i:i + 1], *one_earlier[max(0, i - 1):i]) for i, v in enumerate(same_time)]
-    return sum(b - v > 0.05 for b, v in zip(best, same_time)), min(best)
 
 
 def frame_times(video: Path) -> list[float]:
@@ -129,11 +118,8 @@ def same_picture(doc: dict, assets: Path, work: Path, before: Path) -> dict:
     values, tl = frame_ssim(new, old), Timeline.model_validate(doc)
     frames, fps = round(tl.total_duration() * tl.canvas.fps), tl.canvas.fps
     times = frame_times(new)
-    moved, worst = 0, min(values)
-    if worst < 0.9:
-        moved, worst = lined_up(values, frame_ssim(new, old, skip=1), frame_ssim(new, old, skip_reference=1))
     result = {"ssim": round(mean(values), 5), "worst_frame": round(min(values), 5), "worst_at_s": round(values.index(min(values)) / fps, 2),
-              "moved_frames": moved, "worst_frame_lined_up": round(worst, 5), "frames": len(values), "frames_wanted": frames,
+              "frames": len(values), "frames_wanted": frames,
               "frames_on_time": len(times) == frames and all(abs(t - i / fps) < 0.001 for i, t in enumerate(times))}
     for video in (old, new):
         video.unlink()
@@ -151,12 +137,10 @@ def markdown(results: dict) -> str:
         lines.append(" | ".join([f"| {name}", *(spread([r["wall_s"] for r in runs], 1) for runs in (old, new)), f"{change:+.0%}",
                                  *(spread([r["peak_mib"] for r in runs], 0) for runs in (old, new)),
                                  *(f"{median(r['bytes'] for r in runs) / 1e6:.2f}" for runs in (old, new))]) + " |")
-    lines += ["", "| Case | SSIM, all frames | Worst frame | Shown one frame earlier or later than before | Worst frame when these are lined up | "
-              "Frames | Every frame on time |", "|---|---|---|---|---|---|---|"]
+    lines += ["", "| Case | SSIM, all frames | Worst frame | Frames | Every frame on time |", "|---|---|---|---|---|"]
     for name, case in results["cases"].items():
         q = case["picture"]
-        lines.append(f"| {name} | {q['ssim']:.4f} | {q['worst_frame']:.4f} at {q['worst_at_s']} s | "
-                     f"{q['moved_frames']} | {q['worst_frame_lined_up']:.4f} | {q['frames']} of {q['frames_wanted']} | "
+        lines.append(f"| {name} | {q['ssim']:.4f} | {q['worst_frame']:.4f} at {q['worst_at_s']} s | {q['frames']} of {q['frames_wanted']} | "
                      f"{'yes' if q['frames_on_time'] else 'NO'} |")
     lines += ["", "| Largest difference between two sound samples, of 32768 | Before, against its first run | After, against the first run of before |", "|---|---|---|"]
     lines += [f"| {name} | " + " | ".join({None: "only one run", -1: "OTHER LENGTH"}.get(d, str(d)) for d in case["sound"].values()) + " |"
