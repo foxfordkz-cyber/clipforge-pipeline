@@ -3,7 +3,7 @@ import asyncio
 import random
 import re
 import subprocess
-from itertools import pairwise
+from itertools import accumulate, pairwise
 from pathlib import Path
 
 import pytest
@@ -183,14 +183,15 @@ def test_a_part_has_exactly_its_frames_and_every_transition_is_in_its_place(tmp_
                              "-f", "rawvideo", "-"], check=True, capture_output=True).stdout
     shown = [tuple(pixels[i:i + 3]) for i in range(0, len(pixels), 12)]
     assert len(shown) == frames
-    begin = 0
-    for i, rgb in enumerate(colours):
-        before, after = [0, *overlaps, 0][i:i + 2]
-        end = begin + lengths[i]
-        assert all(near(seen, rgb, 6) for seen in shown[begin + before:end - after]), f"scene {i} is not alone"
+    first_alone = [start + before for start, before in zip([0, *accumulate(n - o for n, o in zip(lengths, overlaps))], [0, *overlaps])]
+    seen = {colours[i]: shown[first_alone[i]] for i in range(3)}  # each FFmpeg version decodes a colour a little differently
+    assert all(near(rgb, wanted, 12) for wanted, rgb in seen.items()), seen
+    for i, start in enumerate(first_alone):
+        now, end, after = seen[colours[i]], start - [0, *overlaps][i] + lengths[i], [*overlaps, 0][i]
+        assert all(near(rgb, now, 6) for rgb in shown[start:end - after]), f"scene {i} is not alone"
         if after:  # xfade starts with a frame of the old scene alone and ends with one that is almost the new scene
-            assert not near(shown[end - after + 1], rgb, 6) and not near(shown[end - 1], colours[i + 1], 6), f"after scene {i}"
-        begin = end - after
+            following = seen[colours[i + 1]]
+            assert not near(shown[end - after + 1], now, 6) and not near(shown[end - 1], following, 6), f"after scene {i}"
 
 
 @needs_ffmpeg
