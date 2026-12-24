@@ -259,7 +259,7 @@ Because outputs are content-addressed and published atomically (§8), even the r
 
 | Error class | Examples | Action |
 |---|---|---|
-| Permanent | Timeline fails validation; required asset missing; ffmpeg exits non-zero with `Invalid argument`, `No such file`, `Error initializing filter` | `failed` immediately, no retry |
+| Permanent | Timeline fails validation; job key is not a plain file name; required asset missing; ffmpeg exits non-zero with `Invalid argument`, `No such file`, `Error initializing filter` | `failed` immediately, no retry |
 | Retryable | `FFmpegTimeout` (wall clock or stall), worker killed (lease expiry), `ENOSPC` on temp dir, Redis connection error | Retry with backoff `10 s × 3^(attempt-1)`, max 3 attempts |
 | Cancel | User `DELETE /v1/jobs/{id}` | `cancelled`; FFmpeg process group killed; temp dir removed |
 
@@ -328,13 +328,14 @@ proxies that block WebSockets; `Last-Event-ID` carries `seq`.
   A retry never reuses a half-written directory from a killed attempt.
 * Everything an attempt writes goes there: the compiled `.ass` file, `cmd.txt`, `stderr.txt`, the loudness
   pass-1 JSON, and the encoder output.
-* **Publish atomically**: move the finished file to `{out}/{key}.mp4.partial-{job_id}` (same filesystem as
-  `out`), then `os.replace()` to `{out}/{key}.mp4`. Readers never see a partial file; two racing attempts
-  both hold the same video, and the last `replace` wins harmlessly.
+* **Publish atomically**: move the finished file to `{out}/{key}.mp4.partial-{job_id}.a{attempt}` (same
+  filesystem as `out`), then `os.replace()` to `{out}/{key}.mp4`. Readers never see a partial file; two racing
+  attempts both hold the same video, and the last `replace` wins harmlessly. If the disk is full, the partial file
+  is removed.
 * **Remove the attempt directory in `finally`**, on success, failure and cancellation.
 * **Startup janitor**: when a worker starts it deletes attempt directories and `.partial-*` files older than
-  6 h (covers `SIGKILL`/OOM where `finally` never ran). Running it per worker is safe because live attempts are
-  younger than the cut-off (the wall-clock timeout cap is 3 h).
+  6 h (covers `SIGKILL`/OOM where `finally` never ran), and nothing else in these folders. Running it per
+  worker is safe because live attempts are younger than the cut-off (the wall-clock timeout cap is 3 h).
 * Put `CLIPFORGE_TMP` on local disk (container volume or `tmpfs` with a size limit), never on NFS. As a first
   guess, not a measurement: 2× the final output size plus 200 MB.
 

@@ -86,7 +86,8 @@ class SQLiteQueue:
             con.execute("COMMIT")
             return out
         except BaseException:
-            con.execute("ROLLBACK")
+            if con.in_transaction:  # not when BEGIN failed: a second error would hide the reason
+                con.execute("ROLLBACK")
             raise
         finally:
             con.close()

@@ -1,4 +1,5 @@
 import asyncio
+import sqlite3
 import time
 
 import pytest
@@ -111,3 +112,22 @@ def test_every_state_change_is_recorded_as_an_event(db):
         assert await states(q, unwanted.id) == ["queued", "cancelled"]
 
     asyncio.run(run())
+
+
+def test_a_locked_database_is_reported_as_locked(db, monkeypatch):
+    q = SQLiteQueue(db)
+    connect = q._connect
+
+    def impatient():
+        con = connect()
+        con.execute("PRAGMA busy_timeout=20")
+        return con
+
+    monkeypatch.setattr(q, "_connect", impatient)
+    other = sqlite3.connect(db, isolation_level=None)
+    other.execute("BEGIN IMMEDIATE")
+    try:
+        with pytest.raises(sqlite3.OperationalError, match="database is locked"):
+            q._claim()
+    finally:
+        other.close()
