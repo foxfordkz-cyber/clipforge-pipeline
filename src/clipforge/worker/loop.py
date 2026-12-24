@@ -6,6 +6,7 @@ import contextlib
 import logging
 import os
 import shutil
+import sqlite3
 import time
 from typing import Awaitable, Callable
 
@@ -30,7 +31,10 @@ async def run_one(q: SQLiteQueue, render: RenderFn, tmp_root: str, out_root: str
         if ev.get("type") == "progress" and now - seq_state["last_emit"] < 0.25:
             return
         seq_state["last_emit"] = now
-        await q.append_event(job.id, {"attempt": job.attempts, **ev})
+        try:
+            await q.append_event(job.id, {"attempt": job.attempts, **ev})
+        except sqlite3.Error as e:  # events only inform, so a lost one must not cost the render
+            log.warning("job %s: event not written: %s", job.id, e)
 
     async def attempt() -> str:
         os.makedirs(work, exist_ok=False)  # in here, so that a full disk is an error of this attempt
@@ -39,11 +43,19 @@ async def run_one(q: SQLiteQueue, render: RenderFn, tmp_root: str, out_root: str
     render_task = asyncio.create_task(attempt())
 
     async def heartbeat_loop():
+        pause = q.lease_seconds / 3
         while True:
-            await asyncio.sleep(q.lease_seconds / 3)
-            if not await q.heartbeat(job.id):  # cancel requested or lease lost
+            await asyncio.sleep(pause)
+            try:
+                keep = await q.heartbeat(job.id)
+            except sqlite3.Error as e:  # try again soon: without a heartbeat another worker gets the job
+                log.warning("job %s: heartbeat not written: %s", job.id, e)
+                pause = q.lease_seconds / 30
+                continue
+            if not keep:  # cancel requested or lease lost
                 render_task.cancel()  # CancelledError reaches run_ffmpeg -> process group killed
                 return
+            pause = q.lease_seconds / 3
 
     hb = asyncio.create_task(heartbeat_loop())
     try:

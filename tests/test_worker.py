@@ -124,6 +124,42 @@ def test_a_fault_of_the_disk_or_the_database_does_not_end_the_worker(tmp_path, d
     asyncio.run(run())
 
 
+@pytest.mark.parametrize("write", ["_heartbeat", "_append_event"])
+def test_a_locked_database_during_a_render_costs_neither_the_lease_nor_the_render(tmp_path, dirs, monkeypatch, write):
+    calls = []
+    real = getattr(SQLiteQueue, write)
+
+    def locked_once(*args):
+        calls.append(write)
+        if len(calls) == 1:
+            raise sqlite3.OperationalError("database is locked")
+        return real(*args)
+
+    async def run():
+        db = str(tmp_path / "q.db")
+        q, other = SQLiteQueue(db, lease_seconds=1.5), SQLiteQueue(db)
+        job = await q.enqueue("k", {})
+        monkeypatch.setattr(SQLiteQueue, write, locked_once)
+        taken = []
+
+        async def render(payload, work, emit):
+            await emit({"type": "progress", "fraction": 0.1})
+            for _ in range(10):  # twice as long as the lease
+                await asyncio.sleep(0.3)
+                taken.append(await other.claim())
+            return await quick_render(payload, work, emit)
+
+        for d in dirs:
+            os.makedirs(d)
+        await run_one(q, render, *dirs)
+        assert calls
+        assert not any(taken), "another worker got the job while it was still being rendered"
+        assert (await q.get(job.id))["state"] == "succeeded"
+        assert states(await q.events_after(job.id)) == ["queued", "running", "succeeded"]
+
+    asyncio.run(run())
+
+
 @pytest.mark.parametrize(("max_attempts", "last"), [(1, "failed"), (2, "retrying")])
 def test_failed_render_reports_whether_it_will_be_retried(tmp_path, max_attempts, last):
     async def render(payload, work, emit):
