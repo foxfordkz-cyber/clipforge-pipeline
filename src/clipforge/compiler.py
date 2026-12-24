@@ -85,8 +85,8 @@ def _fit(k: int, mode: str, w: int, h: int, background: str) -> str:
             f"[s{k}blur][s{k}front]overlay=(W-w)/2:(H-h)/2,setsar=1")
 
 
-def _zoompan(m: KenBurns, length: int, first: int, frames: int, w: int, h: int, fps: int) -> str:
-    """`frames` frames, from frame `first` on, of a move that takes `length` frames."""
+def _zoompan(m: KenBurns, length: int, first: int, frames: int, w: int, h: int, fps: int, add: str = "") -> str:
+    """`frames` frames, from frame `first` on, of a move that takes `length` frames. `add` shifts the position."""
     p = f"({f'(on+{first})' if first else 'on'}/{max(1, length - 1)})"
     e = {"linear": p, "ease_in_out": f"((1-cos(PI*{p}))/2)", "ease_out": f"(1-pow(1-{p},2))"}[m.easing]
 
@@ -98,9 +98,22 @@ def _zoompan(m: KenBurns, length: int, first: int, frames: int, w: int, h: int, 
 
     # One frame more than needed: the fps filter that follows drops zoompan's last frame (section 5.2).
     return (f"zoompan=z='{ease(m.zoom_start, m.zoom_end)}'"
-            f":x='{corner('iw', m.focus_start.x, m.focus_end.x)}'"
-            f":y='{corner('ih', m.focus_start.y, m.focus_end.y)}'"
+            f":x='{add}{corner('iw', m.focus_start.x, m.focus_end.x)}'"
+            f":y='{add}{corner('ih', m.focus_start.y, m.focus_end.y)}'"
             f":d={frames + 1}:s={w}x{h}:fps={fps},setsar=1")
+
+
+def _move(k: int, m: KenBurns, length: int, first: int, frames: int, w: int, h: int, fps: int) -> str:
+    """Pan and zoom over a yuv420p picture, one plane at a time (section 5.2).
+
+    zoompan rounds a position down to a whole pixel, and in yuv420p to every second one. That would double the steps of
+    a slow move. A pixel of the colour planes is as wide as two of the picture, so they take the nearest one.
+    """
+    luma = _zoompan(m, length, first, frames, w, h, fps)
+    colour = _zoompan(m, length, first, frames, w // 2, h // 2, fps, "0.5+")
+    return (f"extractplanes=y+u+v[s{k}y][s{k}u][s{k}v];\n[s{k}y]{luma}[s{k}ym];\n[s{k}u]{colour}[s{k}um];\n"
+            f"[s{k}v]{colour}[s{k}vm];\n[s{k}ym][s{k}um][s{k}vm]mergeplanes=format=yuv420p:map1s=1:map2s=2,"
+            "setparams=range=tv:colorspace=bt709")
 
 
 def _grade(fx: SceneFx | None) -> list[str]:
@@ -124,16 +137,17 @@ def _lens(fx: SceneFx | None) -> list[str]:
 
 
 def _still(k: int, s: ImageScene, w: int, h: int, background: str) -> str:
-    """Everything that can be done to the picture once, before it becomes a frame for every 1/fps seconds.
+    """Everything that can be done to the picture once, before frames are made from it: size, grade and final colours.
 
-    The frames are then made from yuv420p in the final colours. FFmpeg would otherwise carry RGB or yuv444p through
-    zoompan, which is two to four times slower, and convert every frame afterwards (section 5.2).
+    FFmpeg would otherwise carry RGB or yuv444p through zoompan, which is slower, and convert every frame afterwards
+    (section 5.2).
     """
     fit, grade = _fit(k, s.fit, w, h, background), _grade(s.fx)
     if s.fit == "cover":  # graded at its own size and converted while it is scaled: only one frame of 4320x7680 pixels
         return ",".join([*(["format=yuv444p", *grade] if grade else []),
                          fit.replace("flags=lanczos", f"flags=lanczos:{BT709}"), "format=yuv420p"])
-    return ",".join([fit, "format=yuv420p", *grade, f"scale={BT709}", "format=yuv420p"])  # the bars are graded too
+    # the bars are graded too
+    return ",".join([fit, *(["format=yuv420p", *grade] if grade else []), f"scale={BT709}", "format=yuv420p"])
 
 
 def _scene(k: int, s: Scene, length: int, first: int, stop: int, tl: Timeline, media: MediaMap,
@@ -148,7 +162,7 @@ def _scene(k: int, s: Scene, length: int, first: int, stop: int, tl: Timeline, m
         inputs = ["-f", "image2", "-pattern_type", "none", "-framerate", str(fps), "-i", str(media[s.src].path)]
         n = s.motion.supersample if s.motion else 1
         head = [f"[{n_inputs}:v]{_still(k, s, w * n, h * n, tl.canvas.background_color)}",
-                _zoompan(s.motion, length, first, frames, w, h, fps) if s.motion else f"tpad=stop_mode=clone:stop={frames}"]
+                _move(k, s.motion, length, first, frames, w, h, fps) if s.motion else f"tpad=stop_mode=clone:stop={frames}"]
     elif isinstance(s, VideoScene):
         loop = s.loop_if_short and not s.trim_in
         if s.loop_if_short and s.trim_in:
@@ -337,9 +351,30 @@ def compile_measure(tl: Timeline, media: MediaMap) -> list[str]:
 NO_TAGS = ["-map_metadata", "-1", "-map_chapters", "-1"]
 
 
-def _encode_video(tl: Timeline) -> list[str]:
+BUFFER_START = 0.9  # x264 assumes that a player has filled this much of its buffer before it starts
+
+
+def buffer_after(tl: Timeline, frame_sizes: list[int], level: float = BUFFER_START) -> float:
+    """How full a player's buffer is, from 0 to 1, after frames of these sizes in bytes.
+
+    This is the model behind -maxrate and -bufsize: data arrives at the highest allowed bitrate, the buffer holds two
+    seconds of it, and every frame takes its size out.
+    """
+    if not tl.export_preset.max_bitrate_kbps:
+        return level
+    rate = tl.export_preset.max_bitrate_kbps * 1000
+    for size in frame_sizes:
+        level = min(1.0, level + (rate / tl.canvas.fps - 8 * size) / (2 * rate))
+    return max(0.0, level)
+
+
+def _encode_video(tl: Timeline, buffer: float = BUFFER_START) -> list[str]:
     e, fps = tl.export_preset, tl.canvas.fps
-    limit = ["-maxrate", f"{e.max_bitrate_kbps}k", "-bufsize", f"{2 * e.max_bitrate_kbps}k"] if e.max_bitrate_kbps else []
+    limit = []
+    if e.max_bitrate_kbps:
+        limit = ["-maxrate", f"{e.max_bitrate_kbps}k", "-bufsize", f"{2 * e.max_bitrate_kbps}k"]
+        if buffer != BUFFER_START:  # 0 bits would mean "not set"
+            limit += ["-rc_init_occupancy", str(max(1, round(buffer * 2000 * e.max_bitrate_kbps)))]
     return ["-c:v", "libx264", "-preset", e.preset, "-crf", str(e.crf), "-profile:v", e.profile, "-level:v", e.level,
             "-pix_fmt", tl.canvas.pixel_format, "-r", str(fps), "-g", str(max(1, round(e.gop_seconds * fps))),
             "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", *limit]
@@ -373,11 +408,16 @@ def compile_render(tl: Timeline, media: MediaMap, output: str, *, loudness: str 
             "-map", "[vout]", "-map", "[aout]", *NO_TAGS, *_encode_video(tl), *_encode_audio(tl), *_finish(tl, output)]
 
 
-def compile_part(tl: Timeline, media: MediaMap, part: tuple[int, int], output: str, *, captions: bool = False) -> list[str]:
-    """The pictures of one part from split(), encoded as in the finished file."""
+def compile_part(tl: Timeline, media: MediaMap, part: tuple[int, int], output: str, *, captions: bool = False,
+                 buffer: float = BUFFER_START) -> list[str]:
+    """The pictures of one part from split(), encoded as in the finished file.
+
+    `buffer` is what the parts before this one leave of the player's buffer. Without it every part would count on a
+    nearly full one, and the joined file could break the bitrate limit.
+    """
     inputs, chains = _video(tl, media, captions, part)
-    return ["-y", *inputs, "-filter_complex", ";\n".join(chains), "-map", "[vout]", *NO_TAGS, *_encode_video(tl),
-            "-f", "mp4", output]
+    return ["-y", *inputs, "-filter_complex", ";\n".join(chains), "-map", "[vout]", *NO_TAGS,
+            *_encode_video(tl, buffer), "-f", "mp4", output]
 
 
 def compile_join(tl: Timeline, media: MediaMap, parts_list: str, output: str, *, loudness: str = "") -> list[str]:

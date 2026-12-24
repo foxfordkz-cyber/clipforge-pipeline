@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import shutil
 import subprocess
 import time
@@ -19,7 +18,7 @@ Emit = Callable[[dict], Awaitable[None]]
 
 # A longer video is rendered in parts of about this length, one after another. FFmpeg opens every scene of a run at its
 # start and keeps the memory until its end, so this bounds the memory. BENCHMARK_PLAN.md compares lengths.
-PART_SECONDS = float(os.environ.get("CF_PART", 15))
+PART_SECONDS = 15.0
 
 
 async def render_timeline(tl: Timeline, asset_root: Path, work: Path, emit: Emit,
@@ -71,9 +70,11 @@ async def render_timeline(tl: Timeline, asset_root: Path, work: Path, emit: Emit
         await ffmpeg(compiler.compile_render(tl, media, "out.mp4", loudness=loudness, captions=bool(subtitles)), progress)
         return work / "out.mp4"
 
-    names = [f"part{i}.mp4" for i in range(len(parts))]
+    names, buffer = [f"part{i}.mp4" for i in range(len(parts))], compiler.BUFFER_START
     for (start, end), name in zip(parts, names):
-        await ffmpeg(compiler.compile_part(tl, media, (start, end), name, captions=bool(subtitles)), progress)
+        await ffmpeg(compiler.compile_part(tl, media, (start, end), name, captions=bool(subtitles), buffer=buffer), progress)
+        if tl.export_preset.max_bitrate_kbps:
+            buffer = compiler.buffer_after(tl, await asyncio.to_thread(_frame_sizes, work / name), buffer)
         done_s = end / tl.canvas.fps
     (work / "parts.txt").write_text("".join(f"file {name}\n" for name in names), encoding="utf-8", newline="\n")
     await ffmpeg(compiler.compile_join(tl, media, "parts.txt", "out.mp4", loudness=loudness))
@@ -138,6 +139,13 @@ def _probe(path: Path, kind: str) -> Media:
         raise RenderError(f"{path.name} has no {kind} stream")
     duration = info.get("format", {}).get("duration")
     return Media(path, float(duration) if duration else None)
+
+
+def _frame_sizes(video: Path) -> list[int]:
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=size", "-of", "json",
+                          str(video)], check=True, capture_output=True, encoding="utf-8", stdin=subprocess.DEVNULL,
+                         timeout=60).stdout
+    return [int(packet["size"]) for packet in json.loads(out)["packets"]]
 
 
 def font_warnings(families: set[str]) -> list[str]:

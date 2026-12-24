@@ -89,7 +89,7 @@ Common fields: `id`, exactly one of `duration` (s) or `duration_beats`, `fit` (`
 
 | `type` | Extra fields | Compiles to |
 |---|---|---|
-| `image` | `src`, `motion: KenBurns \| null` (default: gentle 1.00→1.12 zoom) | `motion` set: single-frame input → fit at N× → `zoompan`. `motion: null`: single-frame input → fit → held with `tpad` |
+| `image` | `src`, `motion: KenBurns \| null` (default: gentle 1.00→1.12 zoom) | `motion` set: single-frame input → fit at N× → `zoompan` for each plane. `motion: null`: single-frame input → fit → held with `tpad` |
 | `video` | `src`, `trim_in`, `speed` (0.25..4), `loop_if_short` (default true) | `-ss trim_in [-stream_loop -1] -i` → `setpts=(PTS-STARTPTS)/speed,fps` → fit. `loop_if_short:false` freezes the last frame with `tpad=stop_mode=clone` |
 | `color` | `color` | `color=` source |
 
@@ -206,11 +206,22 @@ Each doubling of S halves the step. How much shaking is left has not been measur
 **Prepare the still picture, not the frames.** The picture is fitted, graded and converted to `yuv420p` in BT.709 once, and `zoompan` makes finished frames from it:
 
 ```
-[k:v]scale=…:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=…,setsar=1,format=yuv420p,zoompan=…           (cover, no grade)
-[k:v]<fit>,eq=…,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,zoompan=…                                (everything else)
+[k:v]scale=…:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=…,setsar=1,format=yuv420p             (cover, no grade)
+[k:v]format=yuv444p,eq=…,scale=…:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=…,format=yuv420p  (cover, graded)
+[k:v]<fit>,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p                                      (contain, blur_pad)
 ```
 
-Without `format=yuv420p` in front of it, `zoompan` works on every colour sample of the upscaled picture, and each frame is converted afterwards. FFmpeg then picks `yuv444p` or, when no effect follows, planar RGB, which is slower still. BENCHMARK_PLAN.md has the timings. A picture with `motion: null` is prepared the same way and then held with `tpad=stop_mode=clone:stop=D_k`; it is no longer decoded and scaled again for every frame.
+Without this, FFmpeg carries `yuv444p` through `zoompan` or, when no effect follows, planar RGB. That is two to three times as many samples, and every frame has to be converted afterwards. A picture with `motion: null` is prepared the same way and then held with `tpad=stop_mode=clone:stop=D_k`; it is not decoded and scaled again for every frame.
+
+**Move the planes one by one.** `zoompan` rounds `x` and `y` down to a whole pixel, but in `yuv420p` to an even one, because a colour sample covers two pixels. That would double the rounding step and undo half of the upscaling. So the three planes are taken apart, moved as three grey pictures and put together again:
+
+```
+…,extractplanes=y+u+v[y][u][v];
+[y]zoompan=…:s=WxH[ym]; [u]zoompan=…:s=W/2xH/2[um]; [v]zoompan=…:s=W/2xH/2[vm];
+[ym][um][vm]mergeplanes=format=yuv420p:map1s=1:map2s=2,setparams=range=tv:colorspace=bt709
+```
+
+A pixel of the small `u` and `v` planes is worth two, so rounding it down would shift the colours. Their `x` and `y` are `0.5+…`, which takes the nearest pixel. BENCHMARK_PLAN.md has the timings and the comparison with the old output.
 
 **Image input must be a single frame.** Do **not** use `-loop 1` with `zoompan`: `d` is "for how many frames the effect will last for single input image" (FFmpeg docs), so a looped input produces `D` frames per input frame.
 
@@ -233,8 +244,8 @@ y  = clamp(cy·ih − (ih/zoom)/2, 0, ih − ih/zoom)
 The filter as the compiler emits it (scene of 8 s at 30 fps, `D = 240`, zoom 1.00→1.12, focus drifting up, ease_in_out, S = 4):
 
 ```
-[2:v]scale=4320:7680:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=4320:7680,setsar=1,format=yuv420p[s2f];
-[s2f]zoompan=z='1+(0.12)*((1-cos(PI*(on/239)))/2)'
+[2:v]scale=4320:7680:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=4320:7680,setsar=1,format=yuv420p,extractplanes=y+u+v[y][u][v];
+[y]zoompan=z='1+(0.12)*((1-cos(PI*(on/239)))/2)'
             :x='max(0,min(iw-iw/zoom,(0.5+(0)*((1-cos(PI*(on/239)))/2))*iw-iw/zoom/2))'
             :y='max(0,min(ih-ih/zoom,(0.5+(-0.1)*((1-cos(PI*(on/239)))/2))*ih-ih/zoom/2))'
             :d=241:s=1080x1920:fps=30,setsar=1,...
@@ -287,7 +298,8 @@ Equivalently, as the compiler builds it: keep a running length `L` (starting at 
 * A cut never falls into a transition: the part ends with the transition, and the next one starts with the first frame that the new scene has for itself. In a picture or a colour a cut can fall anywhere after that. A clip is not cut any later, because the next part would have to decode the clip again from its start.
 * The second half of a move continues the first one: `zoompan` counts `on + first frame` and still divides by the length of the whole scene.
 * Captions are timed from the start of the video, so a later part burns them with shifted timestamps: `setpts=round((N+first)/F/TB),ass=…,setpts=PTS-STARTPTS`.
-* Every part starts with a keyframe, and x264 plans the bitrate limit for each part on its own. BENCHMARK_PLAN.md shows what that costs.
+* x264 keeps the bitrate limit (5.6) with a model of the player's buffer, and assumes that it is 90 % full at the start. That is only true for the first part. The others get the level that the frames before them leave, as `-rc_init_occupancy`.
+* Every part starts with a keyframe. BENCHMARK_PLAN.md shows what the parts cost.
 
 ### 5.4 Audio: per-track chain, ducking, mix, `loudnorm`
 
@@ -498,9 +510,12 @@ Do not use a `-bookworm` base: Debian 12's `ffmpeg` package is 5.1. Debian 13 (t
 `educational_explainer.json` compiles to this graph (abridged only where two scenes are identical in form; inputs 0-3 are images, 4 is the voiceover, 5 is the looped music bed):
 
 ```
-[0:v]scale=4320:7680:force_original_aspect_ratio=increase:flags=lanczos,crop=4320:7680,setsar=1,eq=brightness=0:contrast=1.04:saturation=1.05:gamma=1,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,zoompan=z='1+(0.1)*(1-pow(1-(on/95),2))':x='max(0,min(iw-iw/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*iw-iw/zoom/2))':y='max(0,min(ih-ih/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*ih-ih/zoom/2))':d=97:s=1080x1920:fps=30,setsar=1,fps=30,trim=end_frame=96,settb=AVTB,setpts=PTS-STARTPTS[s0];
-[1:v]scale=4320:7680:force_original_aspect_ratio=increase:flags=lanczos,crop=4320:7680,setsar=1,eq=brightness=0:contrast=1.04:saturation=1.05:gamma=1,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,zoompan=z='1.08+(0)*(on/239)':x='max(0,min(iw-iw/zoom,(0.38+(0.24)*(on/239))*iw-iw/zoom/2))':y='max(0,min(ih-ih/zoom,(0.5+(0)*(on/239))*ih-ih/zoom/2))':d=241:s=1080x1920:fps=30,setsar=1,fps=30,trim=end_frame=240,settb=AVTB,setpts=PTS-STARTPTS[s1];
-… [s2], [s3] same form …
+[0:v]format=yuv444p,eq=brightness=0:contrast=1.04:saturation=1.05:gamma=1,scale=4320:7680:force_original_aspect_ratio=increase:flags=lanczos:out_color_matrix=bt709:out_range=tv,crop=4320:7680,setsar=1,format=yuv420p,extractplanes=y+u+v[s0y][s0u][s0v];
+[s0y]zoompan=z='1+(0.1)*(1-pow(1-(on/95),2))':x='max(0,min(iw-iw/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*iw-iw/zoom/2))':y='max(0,min(ih-ih/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*ih-ih/zoom/2))':d=97:s=1080x1920:fps=30,setsar=1[s0ym];
+[s0u]zoompan=z='1+(0.1)*(1-pow(1-(on/95),2))':x='0.5+max(0,min(iw-iw/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*iw-iw/zoom/2))':y='0.5+max(0,min(ih-ih/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*ih-ih/zoom/2))':d=97:s=540x960:fps=30,setsar=1[s0um];
+[s0v]zoompan=z='1+(0.1)*(1-pow(1-(on/95),2))':x='0.5+max(0,min(iw-iw/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*iw-iw/zoom/2))':y='0.5+max(0,min(ih-ih/zoom,(0.5+(0)*(1-pow(1-(on/95),2)))*ih-ih/zoom/2))':d=97:s=540x960:fps=30,setsar=1[s0vm];
+[s0ym][s0um][s0vm]mergeplanes=format=yuv420p:map1s=1:map2s=2,setparams=range=tv:colorspace=bt709,fps=30,trim=end_frame=96,settb=AVTB,setpts=PTS-STARTPTS[s0];
+… [s1], [s2], [s3] same form …
 color=c=0x101828:s=1080x1920:r=30:d=4.033333,fps=30,trim=end_frame=120,settb=AVTB,setpts=PTS-STARTPTS,scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[s4];
 [s0][s1]xfade=transition=slideleft:duration=0.4:offset=2.8[x0];
 [x0][s2]xfade=transition=slideleft:duration=0.4:offset=10.4[x1];

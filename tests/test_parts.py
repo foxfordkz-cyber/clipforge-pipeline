@@ -2,9 +2,12 @@
 import asyncio
 import random
 import re
+import subprocess
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
+from compare_versions import lowest_buffer
 from conftest import needs_ffmpeg
 from ffmpeg_tools import Frame, clip, ffmpeg, frame_ssim, frame_times, level, near, picture, probe, sound
 from test_render import BLUE, GREEN, RED, color, hexa, timeline
@@ -110,6 +113,49 @@ def test_parts_give_the_same_frames_as_one_run(tmp_path, fps):
     assert one == joined
     done = [e["fraction"] for e in events if e["type"] == "progress"]
     assert done == sorted(done) and done[-1] >= 0.95
+
+
+def test_buffer_level_between_parts():
+    """1000 kbit/s at 30 fps bring 33,333 bits per frame into a buffer of 2,000,000."""
+    limited = timeline([color("a", 1)], export_preset={"max_bitrate_kbps": 1000})
+    assert compiler.buffer_after(limited, [0] * 3) == pytest.approx(0.95)
+    assert compiler.buffer_after(limited, [0] * 30) == 1
+    assert compiler.buffer_after(limited, [25_000] * 3) == pytest.approx(0.9 + 0.05 - 0.3)
+    assert compiler.buffer_after(limited, [250_000], 0.5) == 0
+    args = compiler.compile_part(limited, {}, (0, 30), "p.mp4", buffer=0.25)
+    assert args[args.index("-rc_init_occupancy") + 1] == "500000"
+    assert "-rc_init_occupancy" not in compiler.compile_part(limited, {}, (0, 30), "p.mp4")
+    assert compiler.buffer_after(timeline([color("a", 1)]), [10**9]) == compiler.BUFFER_START
+
+
+@needs_ffmpeg
+def test_the_joined_file_keeps_the_bitrate_limit(tmp_path):
+    """Strong grain needs more than the limit all the time, so no part leaves the buffer full for the next one."""
+    tl = timeline([color("a", 8, GREEN, fx={"grain": 40})], export_preset={"preset": "veryfast", "max_bitrate_kbps": 6000})
+    whole, parts, _ = render_both(tl, tmp_path, tmp_path, 2)
+    one, joined = (lowest_buffer(path, 6000, 30) for path in (whole, parts))
+    assert one < 0.7, "the limit has no effect here, so this test shows nothing"
+    assert joined > min(0, one) - 0.03, f"one run: {one}, parts: {joined}"
+
+
+@needs_ffmpeg
+def test_a_slow_move_takes_every_step_that_the_upscaled_picture_allows(tmp_path):
+    """The picture moves by 4 pixels of its upscaled copy, which has 3.2 for each pixel of the video."""
+    ffmpeg("-f", "lavfi", "-i", "color=black:s=360x1280[l];color=white:s=360x1280[r];[l][r]hstack", "-frames:v", "1", tmp_path / "p.png")
+    move = {"zoom_start": 1.25, "zoom_end": 1.25, "focus_end": {"x": 0.5 + 1 / 720, "y": 0.5}, "easing": "linear", "supersample": 4}
+    tl = timeline([{"id": "a", "type": "image", "src": "p.png", "duration": 1, "motion": move}],
+                  export_preset={"preset": "ultrafast", "crf": 1, "level": "5.1"})
+
+    async def emit(event):
+        pass
+
+    out = asyncio.run(render_timeline(tl, tmp_path, tmp_path, emit))
+    row = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(out), "-vf", "extractplanes=y,crop=20:1:350:640", "-f", "rawvideo", "-"],
+                         check=True, capture_output=True).stdout
+    light = [sum(row[i:i + 20]) for i in range(0, len(row), 20)]  # grows as the white half moves in
+    one_step, steps = (235 - 16) / 3.2, [b - a for a, b in pairwise(light)]
+    assert len(light) == 30 and light[-1] - light[0] == pytest.approx(4 * one_step, abs=20)
+    assert max(steps) < 1.5 * one_step, steps
 
 
 @needs_ffmpeg
