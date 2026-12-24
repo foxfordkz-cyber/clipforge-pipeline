@@ -6,8 +6,9 @@ from fixed lists, so there is nothing to escape.
 """
 from __future__ import annotations
 
+from bisect import bisect
 from dataclasses import dataclass
-from itertools import pairwise
+from itertools import accumulate, pairwise
 from math import ceil
 from pathlib import Path
 
@@ -202,25 +203,25 @@ PART_FILES = 5  # FFmpeg opens every picture and clip of a run at its start and 
 def split(tl: Timeline, seconds: float) -> list[tuple[int, int]]:
     """Cut the video into parts of about `seconds`, shorter when there are many pictures and clips.
 
-    Returns (first frame, frame after the last one) of every part.
-    A cut never falls into a transition. Inside a video clip it only falls on the first frame that the clip has for
-    itself, because a part that starts later would decode everything before it for nothing.
+    Returns (first frame, frame after the last one) of every part. A cut never falls into a transition. It falls on the
+    first frame that a scene has for itself. When none is near, a long picture or colour is cut in the middle, but not a
+    clip: the next part would decode everything before the cut for nothing.
     """
     lengths, overlaps = _frames(tl)
     total = sum(lengths) - sum(overlaps)
+    begins = [0, *accumulate(length - overlap for length, overlap in zip(lengths, overlaps))]
+    alone = [begin + overlap for begin, overlap in zip(begins, [0, *overlaps])]
     files = sum(s.type != "color" for s in tl.scenes)
     n = max(1, round(total / (seconds * tl.canvas.fps)), ceil(files / PART_FILES))
-    cuts, begin, wanted = [0], 0, [round(i * total / n) for i in range(1, n)]
-    for k, s in enumerate(tl.scenes):
-        alone = begin + (overlaps[k - 1] if k else 0)  # the first frame after the transition into this scene
-        begin += lengths[k]
-        if k < len(overlaps):
-            begin -= overlaps[k]
-        while wanted and wanted[0] < begin:  # `begin` is now the first frame of the next scene
-            middle = wanted.pop(0)
-            cut = alone if s.type == "video" else max(alone, middle)
-            if cut > cuts[-1]:
-                cuts.append(cut)
+    cuts = [0]
+    for i in range(1, n):
+        wanted = round(i * total / n)
+        cut = min(alone, key=lambda frame: abs(frame - wanted))
+        if abs(cut - wanted) > total / n / 4:
+            k = bisect(begins, wanted) - 1
+            cut = alone[k] if tl.scenes[k].type == "video" else max(alone[k], wanted)
+        if cut > cuts[-1]:
+            cuts.append(cut)
     return list(pairwise([*cuts, total]))
 
 

@@ -81,11 +81,11 @@ one a user types, and reads what the Linux kernel counted for it.
 
 | Column | Meaning |
 |---|---|
-| Render time | Wall time of the whole command: Python start, file checks, both FFmpeg passes |
+| Render time | Wall time of the whole command: Python start, file checks, all FFmpeg runs |
 | Speed | Video length divided by the median render time. 1× means as fast as it plays |
 | Loudness pass | The first FFmpeg pass, which only measures the sound. Timed on its own, right after each render |
 | CPU cores used | CPU time of all processes divided by render time |
-| Peak memory | Highest resident memory of FFmpeg (`ru_maxrss` from `wait4`). FFmpeg is one process and the two passes do not overlap, so this is the peak of its process tree. Python, which waits for it, is not included |
+| Peak memory | Highest resident memory of FFmpeg (`ru_maxrss` from `wait4`). FFmpeg runs as one process at a time: the loudness pass, the parts of a long video and the run that joins them follow one another. Python, which waits for them, is not included |
 | File | Size of the MP4. 1 MB is 1,000,000 bytes |
 
 Each cell is the median of all runs. The brackets hold the lowest and the highest run.
@@ -119,14 +119,26 @@ python benchmarks/render_benchmark.py --cases demo --runs 1    # a quick look
 
 It writes `results.json`, with every single run, and `results.md` to `bench-results/`.
 
+To compare two versions, also for quality (Actions does the same in the `compare` jobs; `before` is a commit, tag or branch):
+
+```bash
+python -m pip install -e ".[dev]"
+git worktree add ../before 3410024
+python benchmarks/compare_versions.py ../before                             # every case, 5 times each
+python benchmarks/compare_versions.py ../before --cases demo --runs 1       # a quick look
+```
+
+It writes `compare.json` and `compare.md`. A failed render of the old version is counted and repeated; a failed render of the
+new one ends the comparison. The templates need the Inter font as well.
+
 ## 3. What these numbers do not say
 
 * **Other machines.** Even two GitHub runners differ by a third, see above. Compare two versions of the code only on the
   same machine, best in the same run.
 * **Real footage.** The pictures are generated. Camera footage is noisier, so expect larger files and slower
   encoding.
-* **Other timelines.** 60 fps, `supersample` above 4, large source files and videos longer than a minute have not been
-  measured. Film grain has been measured only once, in the comparison at the end of section 1.
+* **Other timelines.** `supersample` above 4, large source files and videos longer than a minute have not been measured.
+  60 fps and film grain have only been measured in the templates, in the comparison in section 1.
 * **Several renders at once**, and a container with limited memory or CPU, have not been measured.
 * **Windows and macOS** have not been measured.
 
@@ -137,8 +149,7 @@ It writes `results.json`, with every single run, and `results.md` to `bench-resu
 | Case | What it would show |
 |---|---|
 | Many clips with hard cuts, `cover` and `blur_pad` | Decoding, blur, and joining with `concat` |
-| Pictures and clips at 60 fps | Twice the frames, H.264 level 4.2 |
-| The five files in `templates/` | Features that the demo does not use, such as film grain |
+| The same scenes at 30 and 60 fps | What twice the frames cost |
 | Two renders at the same time on 4 cores | Whether a worker should run more than one job |
 
 ### 4.2 In the worker's container

@@ -50,7 +50,8 @@ jobs:
       matrix:
         include:
           - {group: short, cases: "'demo' '15 s' 'colour'"}
-          - {group: 30s, cases: "'30 s' '30 s, veryfast'"}
+          - {group: 30s, cases: "'30 s'"}
+          - {group: veryfast, cases: "'30 s, veryfast'"}
           - {group: 60s, cases: "'60 s'"}
           - {group: scenes, cases: "'picture' 'picture, supersample 2' 'clip'"}
           - {group: pictures, cases: "'picture, graded' 'picture, contain' 'picture, blur_pad' 'picture, not moving'"}
