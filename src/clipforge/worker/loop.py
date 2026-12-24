@@ -5,6 +5,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import re
 import shutil
 import sqlite3
 import time
@@ -16,6 +17,16 @@ from clipforge.queue.sqlite_queue import SQLiteQueue
 RenderFn = Callable[[dict, str, Callable[[dict], Awaitable[None]]], Awaitable[str]]
 
 log = logging.getLogger(__name__)
+
+
+def output_path(out_root: str, key: str) -> str:
+    """The key names the published file. It comes from whoever submits the job, so it must not lead to another folder."""
+    windows = os.name == "nt"
+    # File systems allow 255 bytes, on Windows 255 characters. The partial file below has a longer name.
+    size = len(key) if windows else len(key.encode())
+    if re.search(r"[/\\:\x00-\x1f]" if windows else r"[/\x00-\x1f]", key) or size > 200:
+        raise ValueError(f"the job key {key[:80]!r} cannot be used as a file name")
+    return os.path.join(out_root, f"{key}.mp4")
 
 
 async def run_one(q: SQLiteQueue, render: RenderFn, tmp_root: str, out_root: str) -> bool:
@@ -37,6 +48,7 @@ async def run_one(q: SQLiteQueue, render: RenderFn, tmp_root: str, out_root: str
             log.warning("job %s: event not written: %s", job.id, e)
 
     async def attempt() -> str:
+        output_path(out_root, job.idempotency_key)  # refuses a bad key now, not after the render
         os.makedirs(work, exist_ok=False)  # in here, so that a full disk is an error of this attempt
         return await render(job.payload, work, emit)
 
@@ -60,8 +72,7 @@ async def run_one(q: SQLiteQueue, render: RenderFn, tmp_root: str, out_root: str
     hb = asyncio.create_task(heartbeat_loop())
     try:
         produced = await render_task
-        key = job.idempotency_key
-        final = os.path.join(out_root, f"{key}.mp4")  # content-addressed: a duplicate run writes the same name
+        final = output_path(out_root, job.idempotency_key)  # content-addressed: a duplicate run writes the same name
         partial = final + f".partial-{job.id}"
         shutil.move(produced, partial)  # same filesystem as out_root -> cheap
         os.replace(partial, final)  # atomic publish

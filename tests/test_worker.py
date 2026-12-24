@@ -124,6 +124,45 @@ def test_a_fault_of_the_disk_or_the_database_does_not_end_the_worker(tmp_path, d
     asyncio.run(run())
 
 
+BAD_ON_THIS_SYSTEM = ["..\\other\\video", "c:video", "video:stream"] if os.name == "nt" else ["ә" * 101]
+
+
+@pytest.mark.parametrize("key", ["../other/video", "{tmp}/other/video", "sub/video", "k\n", "k" * 201, *BAD_ON_THIS_SYSTEM])
+def test_a_key_that_is_not_a_file_name_is_refused_before_the_render(tmp_path, dirs, key):
+    rendered = []
+
+    async def render(payload, work, emit):
+        rendered.append(work)
+        return await quick_render(payload, work, emit)
+
+    async def run():
+        for d in (*dirs, tmp_path / "other"):
+            os.makedirs(d)
+        (tmp_path / "other" / "video.mp4").write_text("someone else's")
+        q = SQLiteQueue(str(tmp_path / "q.db"))
+        j = await q.enqueue(key.format(tmp=tmp_path), {})
+        await run_one(q, render, *dirs)
+        job = await q.get(j.id)
+        assert (tmp_path / "other" / "video.mp4").read_text() == "someone else's"
+        assert (job["state"], job["attempts"], rendered) == ("failed", 1, [])
+        assert "file name" in job["error"]
+
+    asyncio.run(run())
+
+
+def test_a_key_may_have_spaces_and_kazakh_letters(tmp_path, dirs):
+    async def run():
+        for d in dirs:
+            os.makedirs(d)
+        q = SQLiteQueue(str(tmp_path / "q.db"))
+        j = await q.enqueue("менің бейнем 1..2", {})
+        await run_one(q, quick_render, *dirs)
+        assert (await q.get(j.id))["state"] == "succeeded"
+
+    asyncio.run(run())
+    assert os.listdir(dirs[1]) == ["менің бейнем 1..2.mp4"]
+
+
 @pytest.mark.parametrize("write", ["_heartbeat", "_append_event"])
 def test_a_locked_database_during_a_render_costs_neither_the_lease_nor_the_render(tmp_path, dirs, monkeypatch, write):
     calls = []
