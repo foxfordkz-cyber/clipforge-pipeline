@@ -1,5 +1,6 @@
 """Long videos are rendered in parts. The result must be the video that one FFmpeg run would make."""
 import asyncio
+import os
 import random
 import re
 import subprocess
@@ -16,8 +17,10 @@ from test_runner import ffmpeg_running
 from clipforge import compiler
 from clipforge.compiler import Media
 from clipforge.ffmpeg.runner import FFmpegError
-from clipforge.render import render_timeline
+from clipforge.queue.sqlite_queue import SQLiteQueue
+from clipforge.render import render_job, render_timeline
 from clipforge.timeline.models import Timeline
+from clipforge.worker.loop import run_one
 
 
 def random_timeline(rng: random.Random) -> Timeline:
@@ -266,3 +269,38 @@ def test_cancelling_during_a_later_part_ends_the_render(tmp_path, monkeypatch):
 
     asyncio.run(run())
     assert len(asked) == 2 and not ffmpeg_running("testsrc2=s=328x242")
+
+
+@needs_ffmpeg
+def test_a_failed_later_part_publishes_nothing_and_the_next_attempt_starts_again(tmp_path, monkeypatch):
+    split, compile_part, asked = compiler.split, compiler.compile_part, []
+
+    def second_part_fails_once(tl, media, part, output, **rest):
+        asked.append(output)
+        args = compile_part(tl, media, part, output, **rest)
+        return ["-f", "lavfi", "-i", "color=s=broken", "-f", "null", "-"] if len(asked) == 2 else args
+
+    monkeypatch.setattr(compiler, "split", lambda tl, _: split(tl, 1))
+    monkeypatch.setattr(compiler, "compile_part", second_part_fails_once)
+    work, out = tmp_path / "work", tmp_path / "out"
+    work.mkdir()
+    out.mkdir()
+    tl = timeline([color("a", 1, RED), color("b", 1, GREEN), color("c", 1, BLUE)])
+
+    async def run():
+        q = SQLiteQueue(str(tmp_path / "q.db"))
+        job = await q.enqueue("key", {"timeline": tl.model_dump(mode="json"), "asset_root": str(tmp_path)})
+        await run_one(q, render_job, str(work), str(out))
+        first = await q.get(job.id)
+        assert (first["state"], first["attempts"]) == ("queued", 1) and "broken" in first["error"]
+        assert os.listdir(work) == os.listdir(out) == []
+        q._tx(lambda con: con.execute("UPDATE jobs SET run_after=0"))
+        await run_one(q, render_job, str(work), str(out))
+        return await q.get(job.id)
+
+    second = asyncio.run(run())
+    assert (second["state"], second["attempts"]) == ("succeeded", 2), second["error"]
+    assert asked == ["part0.mp4", "part1.mp4", "part0.mp4", "part1.mp4", "part2.mp4"]
+    assert os.listdir(work) == [] and os.listdir(out) == ["key.mp4"]
+    assert int(probe(out / "key.mp4")["video"]["nb_read_frames"]) == 90
+    assert [near(Frame(out / "key.mp4", at).at(0.5, 0.5), rgb, 12) for at, rgb in ((0.5, RED), (1.5, GREEN), (2.5, BLUE))] == [True] * 3

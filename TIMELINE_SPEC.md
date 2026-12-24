@@ -271,7 +271,7 @@ S_k      = Σ_{i<k} (d_i − t_i)                 (output start of scene k; S_0 
 T        = Σ_{i=0..N−1} d_i − Σ_{k=0..N−2} t_k
 ```
 
-Equivalently, as the compiler builds it: keep a running length `L` (starting at `L = d_0`). For each *k*: if `t_k = 0`, emit `concat=n=2:v=1:a=0,settb=1/F` (`concat` itself counts in microseconds) and `L += d_{k+1}`; else emit `xfade=transition=…:duration=t_k:offset=L−t_k` and `L += d_{k+1} − t_k`. Cuts use `concat` because `xfade` with a 0-length duration is not a cut. The final `L` must equal `T`; the compiler asserts it.
+Equivalently, as the compiler builds it: keep a running length `L` (starting at `L = d_0`). For each *k*: if `t_k = 0`, emit `concat=n=2:v=1:a=0,settb=1/F` (`concat` itself counts in microseconds) and `L += d_{k+1}`; else emit `xfade=transition=…:duration=t_k:offset=L−t_k` and `L += d_{k+1} − t_k`. Cuts use `concat` because `xfade` with a 0-length duration is not a cut. The final `L` must equal `T`; the tests count the frames of rendered files.
 
 **Worked example** (`educational_explainer.json`): `d = [3.2, 8, 8, 8, 4]`, `t = [0.4, 0.4, 0.4, 0.4]`.
 

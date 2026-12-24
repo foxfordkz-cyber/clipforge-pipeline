@@ -203,6 +203,8 @@ PART_FILES = 5  # FFmpeg opens every picture and clip of a run at its start and 
 def split(tl: Timeline, seconds: float) -> list[tuple[int, int]]:
     """Cut the video into parts of about `seconds`, shorter when there are many pictures and clips.
 
+    The parts are equally long, so many short pictures close together still share one part.
+
     Returns (first frame, frame after the last one) of every part. A cut never falls into a transition. It falls on the
     first frame that a scene has for itself. When none is near, a long picture or colour is cut in the middle, but not a
     clip: the next part would decode everything before the cut for nothing.

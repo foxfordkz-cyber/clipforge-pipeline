@@ -5,6 +5,100 @@ built or measured.** Companion docs: `TIMELINE_SPEC.md`, `WORKER_ARCHITECTURE.md
 
 ## 1. Results
 
+2026-12-24, commit `27f2ea9`, GitHub-hosted ubuntu26, image 20261214.36.1, 4 × INTEL(R) XEON(R) PLATINUM 8573C, 15.6 GiB RAM, FFmpeg 8.0.1-3ubuntu2, [run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51558320388). Median of 5 runs, with the lowest and the highest in brackets.
+
+| Case | Video, s | Scenes | Render time, s | Speed | Loudness pass, s | CPU cores used | Peak memory, MiB | File, MB |
+|---|---|---|---|---|---|---|---|---|
+| demo | 12.7 | 4 | 16.0 (15.9–16.1) | 0.79× | 0.35 (0.34–0.36) | 3.4 | 1074 (1033–1075) | 9.47 |
+| 15 s | 15 | 4 | 18.4 (18.4–18.5) | 0.82× | 0.40 (0.40–0.41) | 3.4 | 1071 (1030–1084) | 10.97 |
+| 30 s | 30 | 8 | 38.8 (38.5–39.0) | 0.77× | 0.73 (0.71–0.73) | 3.3 | 1169 (1166–1169) | 23.13 |
+| 60 s | 60 | 16 | 78.1 (77.7–78.4) | 0.77× | 1.34 (1.31–1.37) | 3.3 | 1166 (1165–1169) | 47.15 |
+| 30 s, veryfast | 30 | 8 | 25.5 (25.0–25.8) | 1.18× | 0.70 (0.70–0.74) | 2.6 | 932 (931–934) | 22.75 |
+| picture | 10 | 1 | 12.8 (12.7–12.8) | 0.78× | 0.29 (0.29–0.30) | 3.4 | 714 (712–715) | 10.77 |
+| picture, supersample 2 | 10 | 1 | 11.7 (11.7–11.8) | 0.85× | 0.30 (0.30–0.32) | 3.4 | 643 (643–645) | 10.85 |
+| clip | 10 | 1 | 14.3 (14.2–14.4) | 0.70× | 0.30 (0.29–0.30) | 3.6 | 672 (671–674) | 10.58 |
+| colour | 10 | 1 | 2.7 (2.6–2.7) | 3.74× | 0.30 (0.29–0.30) | 2.9 | 586 (586–587) | 0.28 |
+
+| x264 preset, same 30 s video | Render time, s | File, MB | SSIM against a near-lossless render (1 = identical) |
+|---|---|---|---|
+| `medium` | 38.8 (38.5–39.0) | 23.13 | 0.9858 |
+| `veryfast` | 25.5 (25.0–25.8) | 22.75 | 0.9804 |
+
+GitHub deletes the logs and files of a run after 90 days, so every single render is also stored in
+[`benchmarks/results/`](benchmarks/results/).
+
+### What they say
+
+* **Rendering with x264 `medium` is slower than playing.** A second of the demo takes 1.1 to 1.3 seconds on 4 vCPUs, depending on the CPU.
+* **Time grows in step with length.** 15, 30 and 60 seconds of video all cost 1.2 to 1.3 seconds per second (Xeon 8573C).
+* **Memory stops growing with length.** 30 and 60 seconds need the same, because a long video is rendered in parts and FFmpeg
+  opens only the pictures and clips of one part. More pictures at a time still cost more: `stress_test_edge_cases` below
+  has the highest peak, 1.8 GiB.
+* **A picture with pan and zoom costs about as much as a clip:** 12.8 and 14.3 s for 10 seconds, a plain colour 2.7 s.
+* **`supersample: 2` renders a picture scene in about 10 % less time.** It also doubles the steps in which a slow zoom moves
+  (`TIMELINE_SPEC.md` 5.2). How visible that is has not been checked.
+* **`veryfast` saves about a third of the time.** The file stays about the same size, and the picture is further from the original.
+* **The extra loudness pass is almost free.** It takes about 2 % of the time, so speed is no reason to set `two_pass: false`.
+
+### Compared with the version before
+
+Commit `27f2ea9` against `3410024`, [run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51558320388), every case 5 times, both versions in turns on the same machine.
+The rows come from different machines, so compare inside a row only. Median, with the lowest and the highest in brackets.
+
+| Case | CPU | Before, s | After, s | Time | Memory, MiB | File, MB |
+|---|---|---|---|---|---|---|
+| demo | Xeon 6975P-C | 18.3 (18.1–18.6) | 14.4 (14.3–14.7) | −21% | 1083 → 1056 | 9.13 → 9.46 |
+| 15 s | Xeon 6975P-C | 21.0 (21.0–21.4) | 16.5 (16.4–16.6) | −21% | 1137 → 1071 | 10.55 → 10.95 |
+| colour | Xeon 6975P-C | 2.4 (2.4–2.4) | 2.4 (2.4–2.4) | 0% | 587 → 587 | 0.28 → 0.28 |
+| 30 s | EPYC 9V74 | 49.2 (49.0–49.4) | 39.7 (39.7–39.8) | −19% | 1536 → 1171 | 22.31 → 23.22 |
+| 30 s, veryfast | EPYC 9V74 | 41.5 (41.2–41.8) | 29.3 (28.9–29.5) | −29% | 1344 → 937 | 22.03 → 22.70 |
+| 60 s | Xeon 6975P-C | 85.6 (84.3–86.7) | 70.4 (70.1–71.2) | −18% | 2456 → 1168 | 45.35 → 47.15 |
+| picture | Xeon 6975P-C | 16.9 (16.5–17.3) | 11.8 (11.5–12.2) | −30% | 706 → 712 | 10.75 → 10.79 |
+| picture, supersample 2 | Xeon 6975P-C | 12.7 (12.4–13.0) | 10.6 (10.3–10.8) | −17% | 656 → 645 | 10.86 → 10.85 |
+| clip | Xeon 6975P-C | 13.0 (12.6–13.2) | 13.1 (12.6–13.2) | +1% | 672 → 672 | 10.59 → 10.58 |
+| picture, graded | EPYC 9V45 | 17.4 (17.4–17.7) | 10.1 (10.0–10.3) | −42% | 701 → 740 | 10.80 → 10.88 |
+| picture, contain | EPYC 9V45 | 10.9 (10.7–11.0) | 10.1 (9.9–10.5) | −7% | 650 → 835 | 2.71 → 2.68 |
+| picture, blur_pad | EPYC 9V45 | 11.4 (11.2–11.5) | 11.0 (10.7–11.1) | −4% | 1018 → 1363 | 3.27 → 3.30 |
+| picture, not moving | EPYC 9V45 | 15.1 (14.9–15.1) | 4.0 (4.0–4.1) | −73% | 897 → 605 | 5.14 → 5.18 |
+| dark_folklore_story | EPYC 7763 | 147.8 (147.2–148.6) | 125.6 (125.5–127.3) | −15% | 1577 → 1092 | 82.46 → 82.38 |
+| educational_explainer | EPYC 9V74 | 41.4 (41.2–41.6) | 27.3 (27.1–27.5) | −34% | 1243 → 1225 | 7.98 → 8.01 |
+| stress_test_edge_cases | EPYC 9V74 | 33.1 (32.7–33.2) | 17.3 (17.2–17.3) | −48% | 2090 → 1847 | 3.76 → 3.70 |
+| tech_repo_demo | EPYC 9V45 | 46.0 (45.4–46.9) | 30.6 (30.0–31.0) | −33% | 1492 → 1528 | 7.85 → 8.01 |
+| travel_cinematic_broll | EPYC 7763 | 37.5 (37.1–37.7) | 37.3 (37.2–37.9) | 0% | 2042 → 1231 | 23.12 → 23.58 |
+
+* **What got worse.** `contain` and `blur_pad` pictures need more memory than before, and a long video gets a file that
+  is 4 % larger. A clip is as fast as before.
+* **The picture.** Every video has the same number of frames as before, all of them on time. Compared frame by frame at CRF 1 and
+  without film grain, the mean SSIM is 0.98 or higher in every case but one. The exception is the 30 second case, with 0.954 and a worst
+  frame of 0.677 at 10.97 s: the old version showed some scenes one frame late, because the rounding of its transitions added up.
+  Against the old version with only this corrected, the worst frame of that case is 0.989 ([run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51545432612)).
+* **The sound.** The same length to the sample. Single samples differ, but so do two runs of the old version:
+  FFmpeg's `sidechaincompress` does not give the same result twice ([test](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51542079858)).
+* **The bitrate limit.** The buffer of a player never gets emptier than 23 %, as with the old version.
+* **FFmpeg crashed** in 1 of the renders with the old version, `tech_repo_demo`. It was repeated.
+
+**The length of a part.** 15 seconds is a compromise ([run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51402258912), a version before the final one, EPYC 9V74, 2 renders each):
+
+| 60 s video | Render time, s | Peak memory, MiB | File, MB |
+|---|---|---|---|
+| Old version | 110.6 | 2526 | 45.33 |
+| In one run | 86.9 | 1880 | 45.64 |
+| Parts of 20 s | 89.8 | 1196 | 46.25 |
+| Parts of 15 s | 90.5 | 1012 | 46.57 |
+| Parts of 10 s | 91.3 | 900 | 46.67 |
+
+Rendering two parts at the same time saved 8 % of the time of the 60 s video and needed twice the memory ([run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51399936480), one render each), so they follow one another.
+A video with more than five pictures and clips is cut into shorter parts. That keeps the memory of `tech_repo_demo` at 1528 instead of 2012 MiB and costs
+4 % of its time ([run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51556313750), median of 3). The cuts follow the time, not the pictures: when many short pictures stand
+close together, one part gets them all and needs as much memory as the old version.
+
+**Tried and dropped:** converting a picture to its final pixel format before the effects, not after, so that the vignette
+has fewer colour samples to work on. A small test on one CPU made a picture scene 19 % faster. A comparison with five
+runs of each version on another CPU, a Xeon 6975P-C, made it 30 % slower, the demo 11 % and `dark_folklore_story` 20 %
+slower, and graded colours shifted a little ([run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51322223837)). Why the two disagree is not known.
+
+### The version before, on three CPUs
+
 2026-12-23, commit `940dcfa`, GitHub-hosted ubuntu26, image 20261214.36.1, 4 × AMD EPYC 9V74 80-Core Processor, 15.6 GiB RAM, FFmpeg 8.0.1-3ubuntu2, [run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51316576882). Median of 5 runs, with the lowest and the highest in brackets.
 
 | Case | Video, s | Scenes | Render time, s | Speed | Loudness pass, s | CPU cores used | Peak memory, MiB | File, MB |
@@ -23,9 +117,6 @@ built or measured.** Companion docs: `TIMELINE_SPEC.md`, `WORKER_ARCHITECTURE.md
 |---|---|---|---|
 | `medium` | 61.5 (61.3–61.7) | 22.34 | 0.9851 |
 | `veryfast` | 51.3 (51.3–51.7) | 22.05 | 0.9795 |
-
-GitHub deletes the logs and files of a run after 90 days, so every single render is also stored in
-[`benchmarks/results/`](benchmarks/results/).
 
 **The CPU decides more than anything else here.** GitHub gives the same runner type different CPUs. The first
 five runs, all within three hours, got three of them:
@@ -49,30 +140,6 @@ only the first five cases) and [the fifth](https://github.com/foxfordkz-cyber/cl
 
 Inside one run the slowest and the fastest render of a case are at most 3 % apart on the first two CPUs and up to 8 % on the
 EPYC 9V45. Peak memory varies more, by about 10 %.
-
-### What they say
-
-* **Rendering is slower than playing.** A second of the demo takes 1.4 to 2.1 seconds on 4 vCPUs, depending on the CPU.
-* **Time grows in step with length.** 15, 30 and 60 seconds of video all cost 2.0 to 2.1 seconds per second (EPYC 9V74).
-* **Pictures with pan and zoom are the slow part.** 10 seconds of one picture take 25.9 s, of a clip 17.4 s, of a plain
-  colour 3.4 s (EPYC 9V74). The filters of a picture scene run on one core while the others wait for them: FFmpeg's `zoompan` reads a
-  frame of 4320x7680 pixels for every frame it makes. In a [separate test](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51319100824)
-  (6 seconds of the same picture, EPYC 9V45, median of 3) the whole render took 13.1 s and the filters alone 11.0 s, of
-  which the vignette was about 3 s.
-* **`supersample: 2` renders a picture scene in 22 to 43 % less time,** depending on the CPU. It also doubles the steps in which a slow zoom moves
-  (`TIMELINE_SPEC.md` 5.2). How visible that is has not been checked.
-* **`veryfast` gains little.** It saved 10 to 21 % of the time in the five runs, the file stays about the same size, and the picture is
-  further from the original. In picture scenes the render waits for the filters, not for x264.
-* **The extra loudness pass is almost free.** It takes 1 to 2 % of the time of a video with several scenes, so speed is
-  no reason to set `two_pass: false`.
-* **Memory grows with the number of scenes,** by 110 to 120 MiB for each one in this mix. FFmpeg opens every scene when it
-  starts and keeps the upscaled pictures until their turn comes. In [another test](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51316708546),
-  with one render each, a picture added about 150 MiB, a clip 90 MiB and a plain colour 10 MiB.
-
-**Tried and dropped:** converting a picture to its final pixel format before the effects, not after, so that the vignette
-has fewer colour samples to work on. A small test on one CPU made a picture scene 19 % faster. A comparison with five
-runs of each version on another CPU, a Xeon 6975P-C, made it 30 % slower, the demo 11 % and `dark_folklore_story` 20 %
-slower, and graded colours shifted a little ([run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51322223837)). Why the two disagree is not known.
 
 ## 2. How it is measured
 
@@ -166,10 +233,9 @@ is too low ends the render instead of slowing it down. `--network none` proves t
 
 ### 4.3 Settings that should follow from measurements
 
-* **Timeout.** `render_timeout()` allows 120 s plus 6 s per second of video, and twice that at 60 fps. The slowest case above
-  needs 2.6 s per second of video. In the comparison linked above, `dark_folklore_story` (40 s, six pictures
-  with grade, vignette and film grain) needed 2.7 s per second on a CPU that is faster than that one. 60 fps has not been
-  measured. So the factor is not calibrated yet.
+* **Timeout.** `render_timeout()` allows 120 s plus 6 s per second of video, and twice that at 60 fps. The slowest case in
+  section 1, `dark_folklore_story` (40 s, six pictures with grade, vignette and film grain), needs 3.1 s per second of video on an
+  EPYC 7763. The factor is not calibrated for slower machines.
 * **Memory limit of a worker.** 1.5 times the highest peak of the longest timeline it accepts.
 
 ### 4.4 A check that fails when rendering gets slower
