@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import logging
 import os
 import shutil
 import time
@@ -13,13 +14,14 @@ from clipforge.queue.sqlite_queue import SQLiteQueue
 # render(job_payload, work_dir, emit) -> path of the finished file inside work_dir
 RenderFn = Callable[[dict, str, Callable[[dict], Awaitable[None]]], Awaitable[str]]
 
+log = logging.getLogger(__name__)
+
 
 async def run_one(q: SQLiteQueue, render: RenderFn, tmp_root: str, out_root: str) -> bool:
     job = await q.claim()
     if job is None:
         return False
     work = os.path.join(tmp_root, f"{job.id}.a{job.attempts}")  # one dir per attempt: never reuse half-written state
-    os.makedirs(work, exist_ok=False)
     seq_state = {"last_emit": 0.0}
 
     async def emit(ev: dict) -> None:
@@ -30,7 +32,11 @@ async def run_one(q: SQLiteQueue, render: RenderFn, tmp_root: str, out_root: str
         seq_state["last_emit"] = now
         await q.append_event(job.id, {"attempt": job.attempts, **ev})
 
-    render_task = asyncio.create_task(render(job.payload, work, emit))
+    async def attempt() -> str:
+        os.makedirs(work, exist_ok=False)  # in here, so that a full disk is an error of this attempt
+        return await render(job.payload, work, emit)
+
+    render_task = asyncio.create_task(attempt())
 
     async def heartbeat_loop():
         while True:
@@ -88,9 +94,17 @@ async def worker_main(q: SQLiteQueue, render: RenderFn, tmp_root: str, out_root:
 
     async def slot():
         own = SQLiteQueue(q.path, q.lease_seconds)  # its own lease owner
+        errors = 0
         while not stop.is_set():
-            if not await run_one(own, render, tmp_root, out_root):
+            try:
+                worked = await run_one(own, render, tmp_root, out_root)
+                errors = 0
+            except Exception:  # noqa: BLE001 - ending here would also stop the renders of the other slots
+                # A job that was claimed keeps its lease until that runs out. Then it is tried again.
+                log.exception("the queue or the disk failed, the worker goes on")
+                worked, errors = False, errors + 1
+            if not worked:
                 with contextlib.suppress(asyncio.TimeoutError):
-                    await asyncio.wait_for(stop.wait(), idle_sleep)
+                    await asyncio.wait_for(stop.wait(), max(idle_sleep, min(30.0, idle_sleep * 2 ** min(errors, 10))))
 
     await asyncio.gather(*[slot() for _ in range(concurrency)])
