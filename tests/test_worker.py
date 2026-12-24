@@ -2,6 +2,8 @@ import asyncio
 import errno
 import os
 import sqlite3
+import time
+from pathlib import Path
 
 import pytest
 from conftest import needs_ffmpeg
@@ -9,7 +11,7 @@ from test_runner import ffmpeg_running
 
 from clipforge.ffmpeg.runner import run_ffmpeg
 from clipforge.queue.sqlite_queue import SQLiteQueue
-from clipforge.worker.loop import run_one, worker_main
+from clipforge.worker.loop import janitor, run_one, worker_main
 
 
 @pytest.fixture
@@ -161,6 +163,38 @@ def test_a_key_may_have_spaces_and_kazakh_letters(tmp_path, dirs):
 
     asyncio.run(run())
     assert os.listdir(dirs[1]) == ["менің бейнем 1..2.mp4"]
+
+
+def test_janitor_removes_only_what_a_killed_worker_left(tmp_path, dirs):
+    tmp, out = map(Path, dirs)
+    job = "0123456789abcdef" * 2
+    ours = [tmp / f"{job}.a1" / "out.mp4", out / f"key.mp4.partial-{job}"]
+    others = [tmp / "photos" / "1.jpg", tmp / "notes.txt", tmp / f"{job}.a1.txt", out / "key.mp4", out / "my.partial-cut" / "1.mp4"]
+    recent = tmp / f"{job}.a2" / "out.mp4"
+    for path in (*ours, *others, recent):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("x")
+    old = time.time() - 7 * 3600
+    for path in (*tmp.iterdir(), *out.iterdir()):
+        if path != recent.parent:
+            os.utime(path, (old, old))
+    assert janitor(*dirs) == 2
+    assert [p.name for p in ours if p.exists()] == []
+    assert [p.name for p in (*others, recent) if not p.exists()] == []
+
+
+def test_janitor_leaves_a_file_that_it_cannot_remove(tmp_path, dirs, monkeypatch):
+    """Another worker may be removing it at the same moment, or on Windows another program has it open."""
+    partial = Path(dirs[1]) / f"key.mp4.partial-{'0' * 32}"
+    partial.parent.mkdir()
+    partial.touch()
+    os.utime(partial, (0, 0))
+
+    def refuse(path):
+        raise PermissionError(errno.EACCES, "Permission denied", path)
+
+    monkeypatch.setattr(os, "remove", refuse)
+    assert janitor(*dirs) == 0
 
 
 @pytest.mark.parametrize("write", ["_heartbeat", "_append_event"])

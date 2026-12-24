@@ -333,8 +333,8 @@ proxies that block WebSockets; `Last-Event-ID` carries `seq`.
   both hold the same video, and the last `replace` wins harmlessly.
 * **Remove the attempt directory in `finally`**, on success, failure and cancellation.
 * **Startup janitor**: when a worker starts it deletes attempt directories and `.partial-*` files older than
-  6 h (covers `SIGKILL`/OOM where `finally` never ran). Running it per worker is safe because live attempts are
-  younger than the cut-off (the wall-clock timeout cap is 3 h).
+  6 h (covers `SIGKILL`/OOM where `finally` never ran), and nothing else in these folders. Running it per
+  worker is safe because live attempts are younger than the cut-off (the wall-clock timeout cap is 3 h).
 * Put `CLIPFORGE_TMP` on local disk (container volume or `tmpfs` with a size limit), never on NFS. As a first
   guess, not a measurement: 2× the final output size plus 200 MB.
 

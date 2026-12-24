@@ -95,16 +95,20 @@ async def run_one(q: SQLiteQueue, render: RenderFn, tmp_root: str, out_root: str
 
 
 def janitor(tmp_root: str, out_root: str, older_than_s: float = 6 * 3600) -> int:
-    """Run at worker start: remove attempt dirs and .partial files left by a killed worker."""
+    """Run at worker start: remove attempt dirs and .partial files left by a killed worker.
+
+    Only names that run_one makes: both folders may be shared, tmp_root could be /tmp.
+    """
     cutoff, n = time.time() - older_than_s, 0
-    for root, pattern in ((tmp_root, None), (out_root, ".partial-")):
+    for root, ours in ((tmp_root, r"[0-9a-f]{32}\.a\d+"), (out_root, r".*\.mp4\.partial-[0-9a-f]{32}")):
         if not os.path.isdir(root):
             continue
         for name in os.listdir(root):
             p = os.path.join(root, name)
-            if (pattern is None or pattern in name) and os.path.getmtime(p) < cutoff:
-                shutil.rmtree(p, ignore_errors=True) if os.path.isdir(p) else os.remove(p)
-                n += 1
+            with contextlib.suppress(OSError):  # gone already, or in use: the next start tries again
+                if re.fullmatch(ours, name) and os.path.getmtime(p) < cutoff:
+                    shutil.rmtree(p, ignore_errors=True) if os.path.isdir(p) else os.remove(p)
+                    n += 1
     return n
 
 
