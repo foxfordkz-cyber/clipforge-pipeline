@@ -1,0 +1,33 @@
+name: experiment
+
+# Temporary, on a branch of its own that is never merged.
+on:
+  push:
+    branches: [review/pr-4-experiments]
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-26.04]
+        what: [pictures, loudness, killed, failed, many, short]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          path: before
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-dejavu fonts-inter
+      - run: python -m pip install -e ".[dev]"
+      - run: python experiments/review.py ${{ matrix.what }}
