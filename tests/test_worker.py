@@ -168,7 +168,7 @@ def test_a_key_may_have_spaces_and_kazakh_letters(tmp_path, dirs):
 def test_janitor_removes_only_what_a_killed_worker_left(tmp_path, dirs):
     tmp, out = map(Path, dirs)
     job = "0123456789abcdef" * 2
-    ours = [tmp / f"{job}.a1" / "out.mp4", out / f"key.mp4.partial-{job}"]
+    ours = [tmp / f"{job}.a1" / "out.mp4", out / f"key.mp4.partial-{job}.a1"]
     others = [tmp / "photos" / "1.jpg", tmp / "notes.txt", tmp / f"{job}.a1.txt", out / "key.mp4", out / "my.partial-cut" / "1.mp4"]
     recent = tmp / f"{job}.a2" / "out.mp4"
     for path in (*ours, *others, recent):

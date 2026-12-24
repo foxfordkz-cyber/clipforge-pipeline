@@ -11,6 +11,7 @@ import sqlite3
 import time
 from typing import Awaitable, Callable
 
+from clipforge.publish import publish
 from clipforge.queue.sqlite_queue import SQLiteQueue
 
 # render(job_payload, work_dir, emit) -> path of the finished file inside work_dir
@@ -73,9 +74,7 @@ async def run_one(q: SQLiteQueue, render: RenderFn, tmp_root: str, out_root: str
     try:
         produced = await render_task
         final = output_path(out_root, job.idempotency_key)  # content-addressed: a duplicate run writes the same name
-        partial = final + f".partial-{job.id}"
-        shutil.move(produced, partial)  # same filesystem as out_root -> cheap
-        os.replace(partial, final)  # atomic publish
+        publish(produced, final, os.path.basename(work))
         await q.finish(job.id, "succeeded", result={"output": final})
     except asyncio.CancelledError:
         if asyncio.current_task().cancelling():
@@ -100,7 +99,7 @@ def janitor(tmp_root: str, out_root: str, older_than_s: float = 6 * 3600) -> int
     Only names that run_one makes: both folders may be shared, tmp_root could be /tmp.
     """
     cutoff, n = time.time() - older_than_s, 0
-    for root, ours in ((tmp_root, r"[0-9a-f]{32}\.a\d+"), (out_root, r".*\.mp4\.partial-[0-9a-f]{32}")):
+    for root, ours in ((tmp_root, r"[0-9a-f]{32}\.a\d+"), (out_root, r".*\.mp4\.partial-[0-9a-f]{32}(\.a\d+)?")):
         if not os.path.isdir(root):
             continue
         for name in os.listdir(root):
