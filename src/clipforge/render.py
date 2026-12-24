@@ -16,8 +16,8 @@ from clipforge.timeline.models import Timeline
 
 Emit = Callable[[dict], Awaitable[None]]
 
-# A longer video is rendered in parts of about this length, one after another. FFmpeg opens every scene of a run at its
-# start and keeps the memory until its end, so this bounds the memory. BENCHMARK_PLAN.md compares lengths.
+# A longer video is rendered in parts of about this length, one after another, which bounds the memory (compiler.split).
+# BENCHMARK_PLAN.md compares lengths.
 PART_SECONDS = 15.0
 
 

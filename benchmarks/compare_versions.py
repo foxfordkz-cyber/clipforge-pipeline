@@ -108,12 +108,31 @@ def largest(differences: list[int]) -> int | None:
     return None if not differences else -1 if -1 in differences else max(differences)
 
 
-def same_picture(doc: dict, assets: Path, work: Path, before: Path) -> dict:
+class OldVersion:
+    """Renders with the version before. FFmpeg can crash in it, so failed renders are counted and repeated.
+
+    A failed render of the new version ends the comparison.
+    """
+
+    def __init__(self, source: Path):
+        self.source, self.failed = source, 0
+
+    def render(self, timeline: Path, out: Path, assets: Path) -> dict:
+        for _ in range(5):
+            try:
+                return render(timeline, out, self.source, assets)
+            except SystemExit as error:
+                self.failed += 1
+                print(f"before: {error}, trying again", flush=True)
+        sys.exit("the version before failed five times in a row")
+
+
+def same_picture(doc: dict, assets: Path, work: Path, before: OldVersion) -> dict:
     """Render both versions nearly lossless, so that the encoder hides nothing, and compare them frame by frame."""
     timeline = work / "lossless.json"
     timeline.write_text(json.dumps(preset(without_grain(doc), **NEARLY_LOSSLESS)), encoding="utf-8")
     old, new = work / "lossless-before.mp4", work / "lossless-after.mp4"
-    render(timeline, old, before, assets)
+    before.render(timeline, old, assets)
     render(timeline, new, ROOT / "src", assets)
     values, tl = frame_ssim(new, old), Timeline.model_validate(doc)
     frames, fps = round(tl.total_duration() * tl.canvas.fps), tl.canvas.fps
@@ -150,6 +169,8 @@ def markdown(results: dict) -> str:
         lines += ["", "| Bitrate limit: lowest level of the player's buffer (below 0 it stalls) | Before | After |", "|---|---|---|"]
         lines += [f"| {name} | " + " | ".join(f"{min(r['lowest_buffer'] for r in case[label]):.2f}" for label in ("before", "after")) + " |"
                   for name, case in limited.items()]
+    if failed := results["failed_before"]:
+        lines += ["", f"Failed renders of the version before, which were repeated: {failed}."]
     return "\n".join(lines) + "\n"
 
 
@@ -163,8 +184,8 @@ def main() -> None:
     args = ap.parse_args()
     if sys.platform != "linux":
         sys.exit("this comparison reads /proc and Linux memory counters")
-    before = (args.before / "src").resolve()
-    if not (before / "clipforge").is_dir():
+    before = OldVersion((args.before / "src").resolve())
+    if not (before.source / "clipforge").is_dir():
         sys.exit(f"{args.before} is not a checkout of clipforge")
 
     work = args.output / "work"
@@ -177,12 +198,12 @@ def main() -> None:
     for i, (name, doc) in enumerate(chosen.items()):
         files[name] = work / f"case{i}.json"
         files[name].write_text(json.dumps(doc), encoding="utf-8")
-    render(files[args.cases[0]], work / "out.mp4", before, folders[args.cases[0]])  # not counted: fills the disk cache
+    before.render(files[args.cases[0]], work / "out.mp4", folders[args.cases[0]])  # not counted: fills the disk cache
     for number in range(args.runs):
         for name, case in results.items():
-            versions = [("before", before), ("after", ROOT / "src")]
-            for label, source in versions[::-1] if number % 2 else versions:
-                case[label].append(render(files[name], work / "out.mp4", source, folders[name]))
+            for label in ("after", "before") if number % 2 else ("before", "after"):
+                job = files[name], work / "out.mp4"
+                case[label].append(before.render(*job, folders[name]) if label == "before" else render(*job, ROOT / "src", folders[name]))
                 heard = sound(work / "out.mp4")
                 if name in first_sound:
                     differences[name][label].append(sound_difference(heard, first_sound[name]))
@@ -196,7 +217,8 @@ def main() -> None:
         results[name]["picture"] = same_picture(doc, folders[name], work, before)
         print(f"{name}: {results[name]['picture']}", flush=True)
 
-    report = {"environment": environment(), "before": output("git", "-C", str(args.before), "rev-parse", "HEAD"), "cases": results}
+    report = {"environment": environment(), "before": output("git", "-C", str(args.before), "rev-parse", "HEAD"),
+              "failed_before": before.failed, "cases": results}
     (args.output / "compare.json").write_text(json.dumps(report, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     (args.output / "compare.md").write_text(markdown(report), encoding="utf-8")
     print(markdown(report))

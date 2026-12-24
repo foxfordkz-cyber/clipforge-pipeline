@@ -58,6 +58,13 @@ def test_a_short_video_is_not_split_and_a_clip_is_never_cut_in_the_middle():
     assert compiler.split(timeline([color("a", 40)]), 10) == [(0, 300), (300, 600), (600, 900), (900, 1200)]
 
 
+def test_a_short_video_with_many_pictures_and_clips_is_split_too():
+    def pictures(n):
+        return timeline([{"id": f"p{i}", "type": "image", "src": "p.png", "duration": 1} for i in range(n)] + [color("z", 1)])
+    assert compiler.split(pictures(compiler.PART_FILES), 15) == [(0, 180)]
+    assert compiler.split(pictures(compiler.PART_FILES + 2), 15) == [(0, 120), (120, 240)]
+
+
 def render_both(tl: Timeline, assets: Path, tmp_path: Path, seconds: float) -> tuple[Path, Path, list[dict]]:
     """The same timeline in one run and in parts, and the events of the second render."""
     events = []

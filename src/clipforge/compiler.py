@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from itertools import pairwise
+from math import ceil
 from pathlib import Path
 
 from clipforge.timeline.models import AudioTrack, ImageScene, KenBurns, Scene, SceneFx, Timeline, VideoScene
@@ -146,8 +147,9 @@ def _still(k: int, s: ImageScene, w: int, h: int, background: str) -> str:
     if s.fit == "cover":  # graded at its own size and converted while it is scaled: only one frame of 4320x7680 pixels
         return ",".join([*(["format=yuv444p", *grade] if grade else []),
                          fit.replace("flags=lanczos", f"flags=lanczos:{BT709}"), "format=yuv420p"])
-    # the bars are graded too
-    return ",".join([fit, *(["format=yuv420p", *grade] if grade else []), f"scale={BT709}", "format=yuv420p"])
+    if grade:  # the bars are graded too; yuv420p already in front of them halves the size of the pictures in between
+        fit = fit.replace("flags=lanczos", "flags=lanczos,format=yuv420p")
+    return ",".join([fit, *grade, f"scale={BT709}", "format=yuv420p"])
 
 
 def _scene(k: int, s: Scene, length: int, first: int, stop: int, tl: Timeline, media: MediaMap,
@@ -194,15 +196,20 @@ def _frames(tl: Timeline) -> tuple[list[int], list[int]]:
     return [round(d * fps) for d in tl.scene_durations()], [round(t * fps) for t in tl.transition_durations()]
 
 
-def split(tl: Timeline, seconds: float) -> list[tuple[int, int]]:
-    """Cut the video into parts of about `seconds`: (first frame, frame after the last one).
+PART_FILES = 5  # FFmpeg opens every picture and clip of a run at its start and keeps their memory until its end
 
+
+def split(tl: Timeline, seconds: float) -> list[tuple[int, int]]:
+    """Cut the video into parts of about `seconds`, shorter when there are many pictures and clips.
+
+    Returns (first frame, frame after the last one) of every part.
     A cut never falls into a transition. Inside a video clip it only falls on the first frame that the clip has for
     itself, because a part that starts later would decode everything before it for nothing.
     """
     lengths, overlaps = _frames(tl)
     total = sum(lengths) - sum(overlaps)
-    n = max(1, round(total / (seconds * tl.canvas.fps)))
+    files = sum(s.type != "color" for s in tl.scenes)
+    n = max(1, round(total / (seconds * tl.canvas.fps)), ceil(files / PART_FILES))
     cuts, begin, wanted = [0], 0, [round(i * total / n) for i in range(1, n)]
     for k, s in enumerate(tl.scenes):
         alone = begin + (overlaps[k - 1] if k else 0)  # the first frame after the transition into this scene
@@ -231,8 +238,8 @@ def _video(tl: Timeline, media: MediaMap, captions: bool, part: tuple[int, int] 
             chains.append(chain)
             shown.append((k, stop - first))
         begin += lengths[k] - (overlaps[k] if k < len(overlaps) else 0)
-    # Time is counted in frames (settb). In microseconds the rounding of one xfade adds to the next one, and a later
-    # transition starts a frame too early or too late.
+    # Time is counted in frames (settb). In microseconds the rounding of one xfade adds to the next one: a later scene
+    # runs a frame late, and a part can get a frame too many, which would delay everything after it.
     (k, length), *rest = shown
     last = f"s{k}"
     for k, frames in rest:

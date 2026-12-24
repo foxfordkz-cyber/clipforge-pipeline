@@ -174,7 +174,7 @@ scale=out_color_matrix=bt709:out_range=tv,format=yuv420p[s_k]
 ```
 
 * `trim=end_frame=D_k` makes the frame count exact, so offsets computed in 5.3 are exact.
-* `settb=1/F` gives every scene the same timebase, in which a frame is exactly 1. Without a common one, `xfade` fails with a timebase mismatch when a PNG scene meets an MP4 scene. With microseconds (`AVTB`) the rounding of one `xfade` adds to the next, and in a chain of them some transitions start one frame too early or too late.
+* `settb=1/F` gives every scene the same timebase, in which a frame is exactly 1. Without a common one, `xfade` fails with a timebase mismatch when a PNG scene meets an MP4 scene. With microseconds (`AVTB`) the rounding of one `xfade` adds to the next, and in a chain of them some scenes run one frame late and the chain can get a frame too many.
 * A picture is converted once, before it moves (5.2), so its chain ends after `setpts`.
 * `scale=out_color_matrix=bt709` matters: converting RGB images to YUV uses the BT.601 matrix by default, while the file is tagged BT.709, which shifts colours (reds go orange). Video sources keep their own matrix because `in_color_matrix` defaults to `auto`.
 
@@ -293,7 +293,7 @@ Equivalently, as the compiler builds it: keep a running length `L` (starting at 
 
 **Beat sync.** With a beat grid (`bpm`, `offset`), a scene of `b` beats lasts `b·60/bpm`. With only cuts, scene boundaries fall exactly on beats. A transition of length `t` pulls every later boundary earlier by `t`. To keep the grid, lengthen the outgoing scene by `t`. In `travel_cinematic_broll.json` (100 BPM, 0.6 s per beat) the rooftop scene is 9 beats instead of 8 because its dissolve into the sunset is 1 beat (0.6 s). The dissolve then runs exactly from beat 24 to beat 25, and every later cut stays on the grid.
 
-**Long videos are rendered in parts.** FFmpeg opens every scene of a run when it starts, upscales its pictures at once and keeps that memory until it ends, so one run needs more memory for every scene. `split()` therefore cuts the video into parts of about 15 s. A video under 22.5 s stays one run. The parts are encoded one after another with the final settings (5.6), and a last run joins them with the concat demuxer and `-c:v copy` and adds the sound, which is always made in one piece.
+**Long videos are rendered in parts.** FFmpeg opens every scene of a run when it starts, upscales its pictures at once and keeps that memory until it ends, so one run needs more memory for every scene. `split()` therefore cuts the video into parts of about 15 s, or shorter ones when there are more than five pictures and clips for each part. A video under 22.5 s with at most five of them stays one run. The parts are encoded one after another with the final settings (5.6), and a last run joins them with the concat demuxer and `-c:v copy` and adds the sound, which is always made in one piece.
 
 * A cut never falls into a transition: the part ends with the transition, and the next one starts with the first frame that the new scene has for itself. In a picture or a colour a cut can fall anywhere after that. A clip is not cut any later, because the next part would have to decode the clip again from its start.
 * The second half of a move continues the first one: `zoompan` counts `on + first frame` and still divides by the length of the whole scene.

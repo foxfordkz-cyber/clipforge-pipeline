@@ -65,13 +65,30 @@ def test_comparison_table_shows_the_change_of_the_medians():
                "frames_on_time": True}
     env = {"date": "2026-01-02", "commit": "0123456789", "runner": "r", "cpu": "c", "cpus": 4, "memory_gib": 15.6,
            "ffmpeg": "8", "run": None}
-    table = compare_versions.markdown({"environment": env, "before": "abcdef0123", "cases": {
+    table = compare_versions.markdown({"environment": env, "before": "abcdef0123", "failed_before": 2, "cases": {
         "x": {"before": runs((30, 10, 20), 1000, 0.3), "after": runs((16, 15, 11), 500, 0.2), "picture": picture,
               "sound": {"before": 700, "after": -1}}}})
     assert "| x | 20.0 (10.0–30.0) | 15.0 (11.0–16.0) | -25% | 1000 (1000–1000) | 500 (500–500) | 9.00 | 9.00 |" in table
     assert "| x | 0.9991 | 0.9800 at 1.5 s | 30 of 30 | yes |" in table
     assert "| x | 700 | OTHER LENGTH |" in table
     assert "| x | 0.30 | 0.20 |" in table
+    assert "were repeated: 2." in table
+
+
+def test_only_failed_renders_of_the_old_version_are_repeated(monkeypatch):
+    results = iter([SystemExit("crash"), {"wall_s": 1}, *[SystemExit("crash")] * 5])
+
+    def render(*_):
+        result = next(results)
+        if isinstance(result, SystemExit):
+            raise result
+        return result
+
+    monkeypatch.setattr(compare_versions, "render", render)
+    old = compare_versions.OldVersion("src")
+    assert old.render("t.json", "o.mp4", "assets") == {"wall_s": 1} and old.failed == 1
+    with pytest.raises(SystemExit, match="five times"):
+        old.render("t.json", "o.mp4", "assets")
 
 
 def test_buffer_level_falls_with_frames_that_are_larger_than_the_limit(monkeypatch):
