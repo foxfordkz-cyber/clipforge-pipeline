@@ -156,7 +156,7 @@ For 720x1280 every value scales by 2/3.
 
 ## 5. FFmpeg compilation: exact filtergraph formulas
 
-This section describes [`compiler.py`](src/clipforge/compiler.py) (filter graph and arguments), [`captions.py`](src/clipforge/captions.py) (5.5) and [`render.py`](src/clipforge/render.py) (asset checks and the two FFmpeg runs). Stream labels in the formulas are chosen for reading; the compiler numbers them.
+This section describes [`compiler.py`](src/clipforge/compiler.py) (filter graph and arguments), [`captions.py`](src/clipforge/captions.py) (5.5) and [`render.py`](src/clipforge/render.py) (asset checks and the FFmpeg runs). Stream labels in the formulas are chosen for reading; the compiler numbers them.
 
 Not implemented: `subtitles.source: "file"`, `font_file`, `libx265`, `mov`, `beat_grid.offset` other than 0, and transparent scene or background colours. Looping a clip that also has `trim_in` is not implemented either, because `-stream_loop` goes back to the start of the file and would show the skipped part. A timeline that uses one of them is refused before FFmpeg starts, with an error that names the feature.
 
@@ -282,7 +282,12 @@ Equivalently, as the compiler builds it: keep a running length `L` (starting at 
 
 **Beat sync.** With a beat grid (`bpm`, `offset`), a scene of `b` beats lasts `b·60/bpm`. With only cuts, scene boundaries fall exactly on beats. A transition of length `t` pulls every later boundary earlier by `t`. To keep the grid, lengthen the outgoing scene by `t`. In `travel_cinematic_broll.json` (100 BPM, 0.6 s per beat) the rooftop scene is 9 beats instead of 8 because its dissolve into the sunset is 1 beat (0.6 s). The dissolve then runs exactly from beat 24 to beat 25, and every later cut stays on the grid.
 
-**Cost note.** A chain of N−1 `xfade`s decodes every scene once; memory stays flat in N because each `xfade` only buffers its own overlap. For N > ~60 scenes, render in chunks of ~20 scenes to intermediate files and join them with the concat demuxer, so a crash does not lose the whole render.
+**Long videos are rendered in parts.** FFmpeg opens every scene of a run when it starts, upscales its pictures at once and keeps that memory until it ends, so one run needs more memory for every scene. `split()` therefore cuts the video into parts of about 15 s. A video under 22.5 s stays one run. The parts are encoded one after another with the final settings (5.6), and a last run joins them with the concat demuxer and `-c:v copy` and adds the sound, which is always made in one piece.
+
+* A cut never falls into a transition: the part ends with the transition, and the next one starts with the first frame that the new scene has for itself. In a picture or a colour a cut can fall anywhere after that. A clip is not cut any later, because the next part would have to decode the clip again from its start.
+* The second half of a move continues the first one: `zoompan` counts `on + first frame` and still divides by the length of the whole scene.
+* Captions are timed from the start of the video, so a later part burns them with shifted timestamps: `setpts=round((N+first)/F/TB),ass=…,setpts=PTS-STARTPTS`.
+* Every part starts with a keyframe, and x264 plans the bitrate limit for each part on its own. BENCHMARK_PLAN.md shows what that costs.
 
 ### 5.4 Audio: per-track chain, ducking, mix, `loudnorm`
 

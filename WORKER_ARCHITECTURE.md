@@ -115,7 +115,7 @@ The `QueueBackend` contract in §4 is written so that this swap changes no calle
                                         │  per-attempt temp dir  /work/tmp/{job}.a{n}
                                         │  compile Timeline → ffmpeg args
                                         │  run_ffmpeg pass 1 (loudness measure, audio only)
-                                        │  run_ffmpeg pass 2 (full render)
+                                        │  run_ffmpeg pass 2 (full render; a long video in parts, then a run that joins them)
                                         │  atomic publish  /work/out/{key}.mp4
                                         ▼
                                   EventBus.publish()  ──►  job_events table | Redis stream cf:events:{id}
