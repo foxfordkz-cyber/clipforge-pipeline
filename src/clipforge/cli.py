@@ -5,7 +5,7 @@ import argparse
 import asyncio
 import json
 import math
-import shutil
+import os
 import subprocess
 import sys
 import tempfile
@@ -15,6 +15,7 @@ from pydantic import ValidationError
 
 from clipforge.compiler import RenderError
 from clipforge.ffmpeg.runner import FFmpegError
+from clipforge.publish import publish
 from clipforge.render import render_timeline
 from clipforge.timeline.models import Timeline, json_schema
 
@@ -74,7 +75,9 @@ def render(path: Path, output: Path, assets: Path | None) -> int:
         try:
             # No time limit: a person can stop this with Ctrl+C. The stall watchdog still applies.
             done = asyncio.run(render_timeline(tl, assets or path.absolute().parent, Path(work), show, math.inf))
-            shutil.move(done, output)
+            if output.is_dir():
+                output /= done.name
+            publish(done, output, str(os.getpid()))
         except (RenderError, FFmpegError, OSError, subprocess.SubprocessError) as e:
             print(f"\nerror: {e}", file=sys.stderr)
             return 1

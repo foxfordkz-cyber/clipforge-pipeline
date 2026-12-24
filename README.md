@@ -112,7 +112,8 @@ The queue is one SQLite file, so it needs no server. It is meant for one machine
 * A worker that loses its lease stops its render and carries on with other jobs. It can no longer
   finish that job, because `finish()` checks the lease owner.
 * A render can therefore run twice, but the output name is the job key and it is published with
-  `os.replace`, so readers never see a partial file.
+  `os.replace`, so readers never see a partial file. A key that would lead to another folder fails the
+  job before the render.
 * Each state change and its event are written in one transaction, so a client that follows the events
   always sees how a job ended.
 
