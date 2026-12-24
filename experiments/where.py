@@ -8,7 +8,7 @@ from itertools import groupby
 from pathlib import Path
 
 sys.path.insert(0, "benchmarks")
-from compare_versions import NEARLY_LOSSLESS, cases, frame_ssim, make_assets, preset, render, sound_difference, without_grain  # noqa: E402
+from compare_versions import NEARLY_LOSSLESS, cases, frame_ssim, make_assets, preset, render, sound, sound_difference, without_grain  # noqa: E402
 
 name = sys.argv[1]
 doc = cases()[name]
@@ -27,5 +27,6 @@ fps = doc["canvas"].get("fps", 30)
 for label in ("main again", "main 3", "branch"):
     values = frame_ssim(out[label], out["main"])
     bad = [list(g) for low, g in groupby(enumerate(values), lambda v: v[1] < 0.9) if low]
-    print(f"RESULT {name}: {label} against main: mean {sum(values) / len(values):.5f}, worst {min(values):.5f}, sound {sound_difference(out[label], out['main'])},"
+    heard = sound_difference(sound(out[label]), sound(out["main"]))
+    print(f"RESULT {name}: {label} against main: mean {sum(values) / len(values):.5f}, worst {min(values):.5f}, sound {heard},"
           f" below 0.9: {[(round(g[0][0] / fps, 2), round(g[-1][0] / fps, 2), round(min(v for _, v in g), 3)) for g in bad]}", flush=True)
