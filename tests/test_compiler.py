@@ -203,3 +203,11 @@ def test_trimmed_clip_that_would_have_to_loop_is_refused_with_advice():
     for media in (short, unknown):
         with pytest.raises(RenderError, match="scene 'a'.*loop_if_short to false"):
             compiler.compile_render(tl, media, "out.mp4")
+
+
+def test_a_measured_loudness_above_zero_is_lowered_first():
+    measured = {"input_i": "19.15", "input_tp": "20.00", "input_lra": "1.00", "input_thresh": "9.15", "target_offset": "0.10"}
+    assert compiler.loudnorm(timeline(), measured) == (
+        "volume=-19.15dB,loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=0:measured_TP=0.85:measured_LRA=1"
+        ":measured_thresh=-10:offset=0.1:linear=true")
+    assert compiler.loudnorm(timeline(), measured | {"input_i": "-9"}).startswith("loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=-9:")

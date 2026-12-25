@@ -6,8 +6,9 @@ from pathlib import Path
 
 import pytest
 from conftest import REQUIRED, needs_ffmpeg, posix_only
-from ffmpeg_tools import Frame, clip, level, loudness, near, picture, probe, sound
+from ffmpeg_tools import Frame, clip, ffmpeg, level, loudness, near, picture, probe, sound
 
+from clipforge import compiler
 from clipforge import render as render_module
 from clipforge.cli import main
 from clipforge.compiler import Media, RenderError
@@ -119,7 +120,6 @@ def test_ken_burns_moves_towards_its_focus(tmp_path):
 
 @needs_ffmpeg
 def test_short_clip_can_freeze_and_a_clip_can_be_trimmed_and_sped_up(tmp_path):
-    from ffmpeg_tools import ffmpeg
     clip(tmp_path / "r.mp4", hexa(RED, "0x"), 1)
     clip(tmp_path / "g.mp4", hexa(GREEN, "0x"), 1)
     ffmpeg("-i", tmp_path / "r.mp4", "-i", tmp_path / "g.mp4", "-filter_complex", "[0:v][1:v]concat=n=2",
@@ -133,6 +133,36 @@ def test_short_clip_can_freeze_and_a_clip_can_be_trimmed_and_sped_up(tmp_path):
     seen = [(0.5, RED), (1.5, GREEN), (2.8, GREEN), (3.5, RED), (5.5, RED), (6.2, GREEN), (6.45, GREEN), (6.7, RED), (7.3, GREEN)]
     assert [near(Frame(out, t).at(0.5, 0.5), rgb, 12) for t, rgb in seen] == [True] * len(seen)
     assert int(probe(out)["video"]["nb_read_frames"]) == 7.5 * 30
+
+
+def clip_with_longer_sound(path: Path) -> None:
+    """0.4 s of red pictures and 2 s of sound. An .mkv says only how long the whole file is."""
+    ffmpeg("-f", "lavfi", "-i", "color=red:s=640x360:r=25:d=0.4", "-f", "lavfi", "-i", "sine=d=2",
+           "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", path)
+
+
+@needs_ffmpeg
+def test_a_clip_trimmed_behind_its_last_picture_is_refused(tmp_path):
+    clip_with_longer_sound(tmp_path / "v.mp4")
+    scene = {"id": "b", "type": "video", "src": "v.mp4", "duration": 0.5, "loop_if_short": False}
+    with pytest.raises(RenderError, match=r"scene 'b': trim_in is past the end of v.mp4 \(0.4 s\)"):
+        find_media(timeline([color("a", 0.5), scene | {"trim_in": 1.2}]), tmp_path)
+    out, _ = render(timeline([color("a", 0.5), scene | {"trim_in": 0.2}]), tmp_path, tmp_path / "work")
+    assert int(probe(out)["video"]["nb_read_frames"]) == 30 and near(Frame(out, 0.9).at(0.5, 0.5), RED, 12)
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize("split", [False, True])
+def test_a_video_with_missing_frames_is_an_error_and_is_not_published(tmp_path, monkeypatch, split):
+    clip_with_longer_sound(tmp_path / "v.mkv")
+    if split:
+        monkeypatch.setattr(compiler, "split", lambda tl, _: [(0, 15), (15, 30), (30, 45)])
+    tl = timeline([color("a", 0.5), {"id": "b", "type": "video", "src": "v.mkv", "duration": 0.5, "trim_in": 1.2, "loop_if_short": False},
+                   color("c", 0.5)])
+    job, _ = run_job(tmp_path, tl.model_dump(mode="json"))
+    assert (job["state"], job["attempts"]) == ("failed", 1)
+    assert ("0 of 15 frames" if split else "30 of 45 frames") in job["error"]
+    assert os.listdir(tmp_path / "out") == []
 
 
 @needs_ffmpeg
@@ -250,6 +280,28 @@ def test_mix_reaches_the_target_loudness_and_music_ducks_under_the_voice(tmp_pat
         tmp_path, tmp_path / "work")
     assert loudness(out) == pytest.approx(-14, abs=1)
     assert level(out, 440, 1, 1) < level(out, 440, 4.5, 1) - 6
+
+
+@needs_ffmpeg
+def test_a_mix_above_full_scale_reaches_the_target_loudness_too(tmp_path):
+    """loudnorm accepts no measured loudness above 0 LUFS."""
+    sound(tmp_path / "loud.wav", "0.9*sin(2*PI*1000*t)", 4)
+    track = {"id": "m", "role": "music", "src": "loud.wav", "gain_db": 20}
+    out, _ = render(timeline([color("a", 4)], audio_tracks=[track]), tmp_path, tmp_path / "work")
+    assert loudness(out) == pytest.approx(-14, abs=1)
+
+
+@needs_ffmpeg
+def test_a_clip_can_also_be_the_file_of_a_sound_track(tmp_path):
+    clip(tmp_path / "mute.mp4", hexa(RED, "0x"), 1)
+    clip_with_longer_sound(tmp_path / "v.mp4")
+    for src, heard, warned in (("mute.mp4", False, 1), ("v.mp4", True, 0)):
+        tl = timeline([{"id": "a", "type": "video", "src": src, "duration": 1.5}],
+                      audio_tracks=[{"id": "own", "role": "music", "src": src, "required": False}])
+        out, events = render(tl, tmp_path, tmp_path / f"work-{src}")
+        assert near(Frame(out, 0.5).at(0.5, 0.5), RED, 12)
+        assert (level(out, 440, 1, 0.4) > -40) == heard, "the sound is longer than the pictures of the same file"
+        assert len([e for e in events if e["type"] == "warning"]) == warned
 
 
 @needs_ffmpeg
