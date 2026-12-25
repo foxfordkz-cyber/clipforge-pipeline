@@ -148,7 +148,7 @@ def test_a_clip_trimmed_behind_its_last_picture_is_refused(tmp_path):
     with pytest.raises(RenderError, match=r"scene 'b': trim_in is past the end of v.mp4 \(0.4 s\)"):
         find_media(timeline([color("a", 0.5), scene | {"trim_in": 1.2}]), tmp_path)
     out, _ = render(timeline([color("a", 0.5), scene | {"trim_in": 0.2}]), tmp_path, tmp_path / "work")
-    assert int(probe(out)["video"]["nb_read_frames"]) == 30 and near(Frame(out, 0.9).at(0.5, 0.5), RED, 12)
+    assert int(probe(out)["video"]["nb_read_frames"]) == 30 and near(Frame(out, 0.9).at(0.5, 0.5), (255, 0, 0), 12)
 
 
 @needs_ffmpeg
@@ -295,11 +295,11 @@ def test_a_mix_above_full_scale_reaches_the_target_loudness_too(tmp_path):
 def test_a_clip_can_also_be_the_file_of_a_sound_track(tmp_path):
     clip(tmp_path / "mute.mp4", hexa(RED, "0x"), 1)
     clip_with_longer_sound(tmp_path / "v.mp4")
-    for src, heard, warned in (("mute.mp4", False, 1), ("v.mp4", True, 0)):
+    for src, rgb, heard, warned in (("mute.mp4", RED, False, 1), ("v.mp4", (255, 0, 0), True, 0)):
         tl = timeline([{"id": "a", "type": "video", "src": src, "duration": 1.5}],
                       audio_tracks=[{"id": "own", "role": "music", "src": src, "required": False}])
         out, events = render(tl, tmp_path, tmp_path / f"work-{src}")
-        assert near(Frame(out, 0.5).at(0.5, 0.5), RED, 12)
+        assert near(Frame(out, 0.5).at(0.5, 0.5), rgb, 12)
         assert (level(out, 440, 1, 0.4) > -40) == heard, "the sound is longer than the pictures of the same file"
         assert len([e for e in events if e["type"] == "warning"]) == warned
 

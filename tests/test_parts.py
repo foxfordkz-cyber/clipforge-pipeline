@@ -233,9 +233,8 @@ def test_a_graded_picture_and_a_graded_clip_have_the_same_colours(tmp_path):
 @needs_ffmpeg
 def test_the_time_limit_counts_for_the_whole_render(tmp_path, monkeypatch):
     """Each part alone would finish in time."""
-    slow = ["-re", "-f", "lavfi", "-i", "testsrc2=s=326x242:r=30:d=3", "-f", "null", "-"]
-    waiting = iter([slow] * 4)
-    monkeypatch.setattr(compiler, "compile_part", lambda *_, **__: next(waiting))
+    slow = ["-re", "-f", "lavfi", "-i", "testsrc2=s=326x242:r=30:d=3", "-preset", "ultrafast"]
+    monkeypatch.setattr(compiler, "compile_part", lambda tl, media, part, output, **_: [*slow, output])
 
     async def emit(event):
         pass
@@ -248,7 +247,7 @@ def test_the_time_limit_counts_for_the_whole_render(tmp_path, monkeypatch):
 
 @needs_ffmpeg
 def test_cancelling_during_a_later_part_ends_the_render(tmp_path, monkeypatch):
-    quick = ["-f", "lavfi", "-i", "color=s=64x64:r=30:d=1", "-f", "null", "-"]
+    quick = ["-f", "lavfi", "-i", "color=s=64x64:r=30:d=1", "part0.mp4"]
     endless = ["-re", "-f", "lavfi", "-i", "testsrc2=s=328x242:r=30", "-f", "null", "-"]
     asked = []
     monkeypatch.setattr(compiler, "compile_part", lambda *_, **__: asked.append(1) or (quick if len(asked) == 1 else endless))

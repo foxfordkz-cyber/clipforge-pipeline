@@ -67,25 +67,33 @@ async def render_timeline(tl: Timeline, asset_root: Path, work: Path, emit: Emit
                     "out_time_s": out_time, "total_s": total, "speed": p.speed})
 
     if len(parts) == 1:
-        done = await ffmpeg(compiler.compile_render(tl, media, "out.mp4", loudness=loudness, captions=bool(subtitles)), progress)
-        _check_frames(done.frame, *parts[0])
+        await ffmpeg(compiler.compile_render(tl, media, "out.mp4", loudness=loudness, captions=bool(subtitles)), progress)
+        await asyncio.to_thread(_check_frames, work / "out.mp4", *parts[0])
         return work / "out.mp4"
 
     names, buffer = [f"part{i}.mp4" for i in range(len(parts))], compiler.BUFFER_START
     for (start, end), name in zip(parts, names):
-        done = await ffmpeg(compiler.compile_part(tl, media, (start, end), name, captions=bool(subtitles), buffer=buffer), progress)
-        _check_frames(done.frame, start, end)
+        await ffmpeg(compiler.compile_part(tl, media, (start, end), name, captions=bool(subtitles), buffer=buffer), progress)
+        await asyncio.to_thread(_check_frames, work / name, start, end)
         if tl.export_preset.max_bitrate_kbps:
             buffer = compiler.buffer_after(tl, await asyncio.to_thread(_frame_sizes, work / name), buffer)
         done_s = end / tl.canvas.fps
     (work / "parts.txt").write_text("".join(f"file {name}\n" for name in names), encoding="utf-8", newline="\n")
-    done = await ffmpeg(compiler.compile_join(tl, media, "parts.txt", "out.mp4", loudness=loudness))
-    _check_frames(done.frame, 0, parts[-1][1])
+    await ffmpeg(compiler.compile_join(tl, media, "parts.txt", "out.mp4", loudness=loudness))
+    await asyncio.to_thread(_check_frames, work / "out.mp4", 0, parts[-1][1])
     return work / "out.mp4"
 
 
-def _check_frames(written: int, start: int, end: int) -> None:
-    """FFmpeg also ends without an error when a scene gave it too few pictures. Everything after it would be early."""
+def _check_frames(video: Path, start: int, end: int) -> None:
+    """FFmpeg also ends without an error when a scene gave it too few pictures. Everything after it would be early.
+
+    The file is asked, because FFmpeg 6.1 reports 0 frames for a run that copies them.
+    """
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=nb_frames", "-of", "json",
+                          str(video)], capture_output=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+                         timeout=60).stdout
+    streams = json.loads(out or "{}").get("streams")  # none when not a single frame was written
+    written = int(streams[0].get("nb_frames", 0)) if streams else 0
     if written != end - start:
         raise RenderError(f"FFmpeg wrote {written} of {end - start} frames, from frame {start} on. "
                           "A clip there may have fewer pictures than its file says: check its length and trim_in")
