@@ -92,15 +92,16 @@ def timelines() -> dict[str, dict]:
 # --------------------------------------------------------------------------- one run
 
 
-def render(timeline: Path, out: Path) -> dict:
-    """Run the command as a user would and read what the kernel counted for it.
+def render(timeline: Path, out: Path, source: Path | None = None, assets: Path = DEMO) -> dict:
+    """Run the command as a user would, with the clipforge in `source` or the installed one, and read what the kernel counted.
 
-    wait4() reports the highest memory of any single process below this one. That is FFmpeg: it runs as one
-    process, and the loudness pass has ended before the video pass starts.
+    wait4() reports the highest memory of any single process below this one. That is FFmpeg: it runs as one process at
+    a time, because the loudness pass and the parts of a long video follow one another.
     """
-    command = [sys.executable, "-m", "clipforge.cli", "render", str(timeline), "-o", str(out), "--assets", str(DEMO)]
+    command = [sys.executable, "-m", "clipforge.cli", "render", str(timeline), "-o", str(out), "--assets", str(assets)]
+    env = os.environ | ({"PYTHONPATH": str(source)} if source else {})
     start = time.perf_counter()
-    process = subprocess.Popen(command, stdout=subprocess.DEVNULL)
+    process = subprocess.Popen(command, stdout=subprocess.DEVNULL, env=env)
     _, status, used = os.wait4(process.pid, 0)
     wall = time.perf_counter() - start
     process.returncode = os.waitstatus_to_exitcode(status)
@@ -158,12 +159,15 @@ def spread(values: list[float], digits: int) -> str:
     return f"{median(values):.{digits}f} ({min(values):.{digits}f}–{max(values):.{digits}f})"
 
 
+def headline(env: dict) -> str:
+    return (f"{env['date']}, commit `{env['commit'][:7]}`, {env['runner']}, {env['cpus']} × {env['cpu']}, "
+            f"{env['memory_gib']} GiB RAM, FFmpeg {env['ffmpeg']}" + (f", [run]({env['run']})" if env["run"] else "") + ".")
+
+
 def markdown(results: dict) -> str:
-    env, cases = results["environment"], results["cases"]
+    cases = results["cases"]
     lines = [
-        f"{env['date']}, commit `{env['commit'][:7]}`, {env['runner']}, {env['cpus']} × {env['cpu']}, "
-        f"{env['memory_gib']} GiB RAM, FFmpeg {env['ffmpeg']}" + (f", [run]({env['run']})" if env["run"] else "") + ". "
-        f"Median of {len(next(iter(cases.values()))['runs'])} runs, with the lowest and the highest in brackets.",
+        f"{headline(results['environment'])} Median of {len(next(iter(cases.values()))['runs'])} runs, with the lowest and the highest in brackets.",
         "",
         "| Case | Video, s | Scenes | Render time, s | Speed | Loudness pass, s | CPU cores used | Peak memory, MiB | File, MB |",
         "|---|---|---|---|---|---|---|---|---|",

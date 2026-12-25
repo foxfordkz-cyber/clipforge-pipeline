@@ -5,9 +5,9 @@ import subprocess
 from pathlib import Path
 
 
-def ffmpeg(*args) -> str:
+def ffmpeg(*args, cwd: Path | None = None) -> str:
     r = subprocess.run(["ffmpeg", "-hide_banner", "-nostdin", "-y", *map(str, args)],
-                       capture_output=True, encoding="utf-8", errors="replace")
+                       capture_output=True, encoding="utf-8", errors="replace", cwd=cwd)
     assert r.returncode == 0, r.stderr[-3000:]
     return r.stderr
 
@@ -36,6 +36,18 @@ def probe(path: Path) -> dict:
                           str(path)], capture_output=True, encoding="utf-8", check=True).stdout
     info = json.loads(out)
     return {s["codec_type"]: s for s in info["streams"]} | {"format": info["format"]}
+
+
+def frame_times(path: Path) -> list[float]:
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=pts_time", "-of", "json",
+                          str(path)], capture_output=True, encoding="utf-8", check=True).stdout
+    return sorted(float(p["pts_time"]) for p in json.loads(out)["packets"])
+
+
+def frame_ssim(a: Path, b: Path) -> list[float]:
+    """How alike two videos are, one value per frame. 1 means identical."""
+    ffmpeg("-i", a, "-i", b, "-lavfi", "[0:v][1:v]ssim=stats_file=ssim.log", "-an", "-f", "null", "-", cwd=a.parent)
+    return [float(x) for x in re.findall(r"All:([\d.]+)", (a.parent / "ssim.log").read_text())]
 
 
 class Frame:

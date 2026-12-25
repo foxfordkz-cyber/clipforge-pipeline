@@ -5,6 +5,7 @@ import asyncio
 import json
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from typing import Awaitable, Callable
 
@@ -15,10 +16,17 @@ from clipforge.timeline.models import Timeline
 
 Emit = Callable[[dict], Awaitable[None]]
 
+# A longer video is rendered in parts of about this length, one after another, which bounds the memory (compiler.split).
+# BENCHMARK_PLAN.md compares lengths.
+PART_SECONDS = 15.0
+
 
 async def render_timeline(tl: Timeline, asset_root: Path, work: Path, emit: Emit,
-                          timeout_s: float | None = None) -> Path:
-    """Render into `work` and return the finished file. Raises RenderError or FFmpegError."""
+                          timeout_s: float | None = None, part_seconds: float = PART_SECONDS) -> Path:
+    """Render into `work` and return the finished file. Raises RenderError or FFmpegError.
+
+    `timeout_s` is the time limit for all FFmpeg runs together.
+    """
     compiler.check_supported(tl)
     for tool in ("ffmpeg", "ffprobe"):
         if not shutil.which(tool):
@@ -34,26 +42,42 @@ async def render_timeline(tl: Timeline, asset_root: Path, work: Path, emit: Emit
         (work / compiler.CAPTIONS_FILE).write_text(subtitles, encoding="utf-8", newline="\n")
 
     total = tl.total_duration()
-    limits = {"total_seconds": total, "cwd": str(work),
-              "timeout_s": render_timeout(total, tl.canvas.fps) if timeout_s is None else timeout_s}
+    deadline = time.monotonic() + (render_timeout(total, tl.canvas.fps) if timeout_s is None else timeout_s)
+
+    async def ffmpeg(args: list[str], on_progress=None):
+        return await run_ffmpeg(args, on_progress=on_progress, total_seconds=total, cwd=str(work),
+                                timeout_s=max(0.0, deadline - time.monotonic()))
 
     loudness = ""
     if any(media[a.src] for a in tl.audio_tracks):
         loudness = compiler.loudnorm(tl)
         if tl.export_preset.loudness.two_pass:
             await emit({"type": "stage", "stage": "loudness_measure"})
-            done = await run_ffmpeg(compiler.compile_measure(tl, media), **limits)
+            done = await ffmpeg(compiler.compile_measure(tl, media))
             measured = parse_loudness(done.stderr_tail)
             silent = float(measured["input_i"]) < -70  # also true for "-inf"
             loudness = "" if silent else compiler.loudnorm(tl, measured)
 
-    async def progress(p, fraction):
-        await emit({"type": "progress", "stage": "render", "fraction": round(fraction, 4),
-                    "out_time_s": p.out_time_s, "total_s": total, "speed": p.speed})
-
     await emit({"type": "stage", "stage": "render"})
-    await run_ffmpeg(compiler.compile_render(tl, media, "out.mp4", loudness=loudness, captions=bool(subtitles)),
-                     on_progress=progress, **limits)
+    parts, done_s = compiler.split(tl, part_seconds), 0.0
+
+    async def progress(p, _):
+        out_time = min(total, done_s + p.out_time_s)
+        await emit({"type": "progress", "stage": "render", "fraction": round(out_time / total, 4),
+                    "out_time_s": out_time, "total_s": total, "speed": p.speed})
+
+    if len(parts) == 1:
+        await ffmpeg(compiler.compile_render(tl, media, "out.mp4", loudness=loudness, captions=bool(subtitles)), progress)
+        return work / "out.mp4"
+
+    names, buffer = [f"part{i}.mp4" for i in range(len(parts))], compiler.BUFFER_START
+    for (start, end), name in zip(parts, names):
+        await ffmpeg(compiler.compile_part(tl, media, (start, end), name, captions=bool(subtitles), buffer=buffer), progress)
+        if tl.export_preset.max_bitrate_kbps:
+            buffer = compiler.buffer_after(tl, await asyncio.to_thread(_frame_sizes, work / name), buffer)
+        done_s = end / tl.canvas.fps
+    (work / "parts.txt").write_text("".join(f"file {name}\n" for name in names), encoding="utf-8", newline="\n")
+    await ffmpeg(compiler.compile_join(tl, media, "parts.txt", "out.mp4", loudness=loudness))
     return work / "out.mp4"
 
 
@@ -115,6 +139,13 @@ def _probe(path: Path, kind: str) -> Media:
         raise RenderError(f"{path.name} has no {kind} stream")
     duration = info.get("format", {}).get("duration")
     return Media(path, float(duration) if duration else None)
+
+
+def _frame_sizes(video: Path) -> list[int]:
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=size", "-of", "json",
+                          str(video)], check=True, capture_output=True, encoding="utf-8", stdin=subprocess.DEVNULL,
+                         timeout=60).stdout
+    return [int(packet["size"]) for packet in json.loads(out)["packets"]]
 
 
 def font_warnings(families: set[str]) -> list[str]:

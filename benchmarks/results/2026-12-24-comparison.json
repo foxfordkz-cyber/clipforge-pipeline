@@ -1,0 +1,1716 @@
+[
+ {
+  "environment": {
+   "date": "2026-12-24",
+   "commit": "27f2ea9617e3c2995e56f7d6648fd55d4669b8fb",
+   "runner": "GitHub-hosted ubuntu26, image 20261214.36.1",
+   "cpu": "Intel(R) Xeon(R) 6975P-C",
+   "cpus": 4,
+   "memory_gib": 15.3,
+   "ffmpeg": "8.0.1-3ubuntu2",
+   "run": "https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51558320388"
+  },
+  "before": "3410024ddb9f780286c825fd223d06931b9b6e1c",
+  "failed_before": 0,
+  "cases": {
+   "demo": {
+    "before": [
+     {
+      "wall_s": 18.534,
+      "cpu_s": 52.23,
+      "peak_mib": 1040.2,
+      "bytes": 9097052,
+      "lowest_buffer": 0.45
+     },
+     {
+      "wall_s": 18.269,
+      "cpu_s": 51.73,
+      "peak_mib": 1087.5,
+      "bytes": 9134093,
+      "lowest_buffer": 0.453
+     },
+     {
+      "wall_s": 18.615,
+      "cpu_s": 52.45,
+      "peak_mib": 1083.1,
+      "bytes": 9093676,
+      "lowest_buffer": 0.449
+     },
+     {
+      "wall_s": 18.214,
+      "cpu_s": 51.71,
+      "peak_mib": 1053.0,
+      "bytes": 9165266,
+      "lowest_buffer": 0.449
+     },
+     {
+      "wall_s": 18.05,
+      "cpu_s": 51.3,
+      "peak_mib": 1117.3,
+      "bytes": 9179228,
+      "lowest_buffer": 0.448
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 14.566,
+      "cpu_s": 48.7,
+      "peak_mib": 1028.1,
+      "bytes": 9450027,
+      "lowest_buffer": 0.454
+     },
+     {
+      "wall_s": 14.414,
+      "cpu_s": 48.28,
+      "peak_mib": 1055.7,
+      "bytes": 9455991,
+      "lowest_buffer": 0.455
+     },
+     {
+      "wall_s": 14.676,
+      "cpu_s": 48.58,
+      "peak_mib": 1026.2,
+      "bytes": 9474992,
+      "lowest_buffer": 0.447
+     },
+     {
+      "wall_s": 14.356,
+      "cpu_s": 48.03,
+      "peak_mib": 1075.3,
+      "bytes": 9481685,
+      "lowest_buffer": 0.454
+     },
+     {
+      "wall_s": 14.298,
+      "cpu_s": 47.63,
+      "peak_mib": 1060.8,
+      "bytes": 9437842,
+      "lowest_buffer": 0.447
+     }
+    ],
+    "sound": {
+     "before": 2755,
+     "after": 4220
+    },
+    "picture": {
+     "ssim": 0.99685,
+     "worst_frame": 0.97094,
+     "worst_at_s": 6.73,
+     "frames": 381,
+     "frames_wanted": 381,
+     "frames_on_time": true
+    }
+   },
+   "15 s": {
+    "before": [
+     {
+      "wall_s": 21.382,
+      "cpu_s": 60.65,
+      "peak_mib": 1146.7,
+      "bytes": 10687513,
+      "lowest_buffer": 0.469
+     },
+     {
+      "wall_s": 21.165,
+      "cpu_s": 60.48,
+      "peak_mib": 1152.2,
+      "bytes": 10771146,
+      "lowest_buffer": 0.467
+     },
+     {
+      "wall_s": 21.009,
+      "cpu_s": 59.64,
+      "peak_mib": 1047.3,
+      "bytes": 10478817,
+      "lowest_buffer": 0.481
+     },
+     {
+      "wall_s": 21.047,
+      "cpu_s": 60.09,
+      "peak_mib": 1137.3,
+      "bytes": 10552658,
+      "lowest_buffer": 0.469
+     },
+     {
+      "wall_s": 20.984,
+      "cpu_s": 59.13,
+      "peak_mib": 1047.8,
+      "bytes": 10440134,
+      "lowest_buffer": 0.469
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 16.575,
+      "cpu_s": 55.88,
+      "peak_mib": 1071.1,
+      "bytes": 10950164,
+      "lowest_buffer": 0.475
+     },
+     {
+      "wall_s": 16.522,
+      "cpu_s": 55.81,
+      "peak_mib": 1111.4,
+      "bytes": 10948510,
+      "lowest_buffer": 0.448
+     },
+     {
+      "wall_s": 16.422,
+      "cpu_s": 55.4,
+      "peak_mib": 1065.5,
+      "bytes": 11107473,
+      "lowest_buffer": 0.482
+     },
+     {
+      "wall_s": 16.602,
+      "cpu_s": 56.19,
+      "peak_mib": 1069.8,
+      "bytes": 11158812,
+      "lowest_buffer": 0.46
+     },
+     {
+      "wall_s": 16.363,
+      "cpu_s": 55.44,
+      "peak_mib": 1071.9,
+      "bytes": 10913443,
+      "lowest_buffer": 0.47
+     }
+    ],
+    "sound": {
+     "before": 5664,
+     "after": 6942
+    },
+    "picture": {
+     "ssim": 0.99633,
+     "worst_frame": 0.9378,
+     "worst_at_s": 8.17,
+     "frames": 450,
+     "frames_wanted": 450,
+     "frames_on_time": true
+    }
+   },
+   "colour": {
+    "before": [
+     {
+      "wall_s": 2.404,
+      "cpu_s": 6.9,
+      "peak_mib": 588.0,
+      "bytes": 277049,
+      "lowest_buffer": 0.899
+     },
+     {
+      "wall_s": 2.402,
+      "cpu_s": 6.92,
+      "peak_mib": 587.4,
+      "bytes": 276688,
+      "lowest_buffer": 0.899
+     },
+     {
+      "wall_s": 2.415,
+      "cpu_s": 6.88,
+      "peak_mib": 586.9,
+      "bytes": 276307,
+      "lowest_buffer": 0.899
+     },
+     {
+      "wall_s": 2.395,
+      "cpu_s": 6.82,
+      "peak_mib": 585.2,
+      "bytes": 277528,
+      "lowest_buffer": 0.899
+     },
+     {
+      "wall_s": 2.386,
+      "cpu_s": 6.74,
+      "peak_mib": 585.5,
+      "bytes": 276734,
+      "lowest_buffer": 0.899
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 2.39,
+      "cpu_s": 6.91,
+      "peak_mib": 586.8,
+      "bytes": 276323,
+      "lowest_buffer": 0.899
+     },
+     {
+      "wall_s": 2.414,
+      "cpu_s": 6.9,
+      "peak_mib": 584.6,
+      "bytes": 276327,
+      "lowest_buffer": 0.899
+     },
+     {
+      "wall_s": 2.405,
+      "cpu_s": 6.85,
+      "peak_mib": 585.1,
+      "bytes": 276957,
+      "lowest_buffer": 0.899
+     },
+     {
+      "wall_s": 2.398,
+      "cpu_s": 6.74,
+      "peak_mib": 586.9,
+      "bytes": 276251,
+      "lowest_buffer": 0.899
+     },
+     {
+      "wall_s": 2.37,
+      "cpu_s": 6.71,
+      "peak_mib": 587.2,
+      "bytes": 276506,
+      "lowest_buffer": 0.899
+     }
+    ],
+    "sound": {
+     "before": 5932,
+     "after": 5535
+    },
+    "picture": {
+     "ssim": 1.0,
+     "worst_frame": 1.0,
+     "worst_at_s": 0.0,
+     "frames": 300,
+     "frames_wanted": 300,
+     "frames_on_time": true
+    }
+   }
+  }
+ },
+ {
+  "environment": {
+   "date": "2026-12-24",
+   "commit": "27f2ea9617e3c2995e56f7d6648fd55d4669b8fb",
+   "runner": "GitHub-hosted ubuntu26, image 20261214.36.1",
+   "cpu": "AMD EPYC 9V74 80-Core Processor",
+   "cpus": 4,
+   "memory_gib": 15.6,
+   "ffmpeg": "8.0.1-3ubuntu2",
+   "run": "https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51558320388"
+  },
+  "before": "3410024ddb9f780286c825fd223d06931b9b6e1c",
+  "failed_before": 0,
+  "cases": {
+   "30 s": {
+    "before": [
+     {
+      "wall_s": 49.199,
+      "cpu_s": 135.42,
+      "peak_mib": 1581.9,
+      "bytes": 22376190,
+      "lowest_buffer": 0.482
+     },
+     {
+      "wall_s": 49.126,
+      "cpu_s": 135.85,
+      "peak_mib": 1522.3,
+      "bytes": 22308363,
+      "lowest_buffer": 0.48
+     },
+     {
+      "wall_s": 49.381,
+      "cpu_s": 136.03,
+      "peak_mib": 1660.8,
+      "bytes": 22231975,
+      "lowest_buffer": 0.48
+     },
+     {
+      "wall_s": 49.367,
+      "cpu_s": 135.99,
+      "peak_mib": 1536.1,
+      "bytes": 22245653,
+      "lowest_buffer": 0.482
+     },
+     {
+      "wall_s": 48.961,
+      "cpu_s": 135.29,
+      "peak_mib": 1497.1,
+      "bytes": 22326559,
+      "lowest_buffer": 0.483
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 39.687,
+      "cpu_s": 126.3,
+      "peak_mib": 1172.4,
+      "bytes": 23240495,
+      "lowest_buffer": 0.45
+     },
+     {
+      "wall_s": 39.738,
+      "cpu_s": 126.96,
+      "peak_mib": 1170.9,
+      "bytes": 23229299,
+      "lowest_buffer": 0.443
+     },
+     {
+      "wall_s": 39.78,
+      "cpu_s": 126.83,
+      "peak_mib": 1171.3,
+      "bytes": 23223426,
+      "lowest_buffer": 0.473
+     },
+     {
+      "wall_s": 39.661,
+      "cpu_s": 126.03,
+      "peak_mib": 1170.4,
+      "bytes": 23028056,
+      "lowest_buffer": 0.472
+     },
+     {
+      "wall_s": 39.678,
+      "cpu_s": 126.42,
+      "peak_mib": 1171.7,
+      "bytes": 23192377,
+      "lowest_buffer": 0.457
+     }
+    ],
+    "sound": {
+     "before": 4895,
+     "after": 4894
+    },
+    "picture": {
+     "ssim": 0.95437,
+     "worst_frame": 0.67728,
+     "worst_at_s": 10.97,
+     "frames": 900,
+     "frames_wanted": 900,
+     "frames_on_time": true
+    }
+   }
+  }
+ },
+ {
+  "environment": {
+   "date": "2026-12-24",
+   "commit": "27f2ea9617e3c2995e56f7d6648fd55d4669b8fb",
+   "runner": "GitHub-hosted ubuntu26, image 20261214.36.1",
+   "cpu": "AMD EPYC 9V74 80-Core Processor",
+   "cpus": 4,
+   "memory_gib": 15.6,
+   "ffmpeg": "8.0.1-3ubuntu2",
+   "run": "https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51558320388"
+  },
+  "before": "3410024ddb9f780286c825fd223d06931b9b6e1c",
+  "failed_before": 0,
+  "cases": {
+   "30 s, veryfast": {
+    "before": [
+     {
+      "wall_s": 41.165,
+      "cpu_s": 86.94,
+      "peak_mib": 1350.5,
+      "bytes": 22033487,
+      "lowest_buffer": 0.421
+     },
+     {
+      "wall_s": 41.499,
+      "cpu_s": 87.76,
+      "peak_mib": 1303.5,
+      "bytes": 22032506,
+      "lowest_buffer": 0.421
+     },
+     {
+      "wall_s": 41.814,
+      "cpu_s": 88.42,
+      "peak_mib": 1358.2,
+      "bytes": 21979926,
+      "lowest_buffer": 0.421
+     },
+     {
+      "wall_s": 41.476,
+      "cpu_s": 87.6,
+      "peak_mib": 1343.8,
+      "bytes": 21959389,
+      "lowest_buffer": 0.421
+     },
+     {
+      "wall_s": 41.644,
+      "cpu_s": 87.87,
+      "peak_mib": 1274.6,
+      "bytes": 22029302,
+      "lowest_buffer": 0.421
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 29.082,
+      "cpu_s": 70.24,
+      "peak_mib": 938.9,
+      "bytes": 22701764,
+      "lowest_buffer": 0.42
+     },
+     {
+      "wall_s": 28.905,
+      "cpu_s": 70.46,
+      "peak_mib": 935.6,
+      "bytes": 22717907,
+      "lowest_buffer": 0.421
+     },
+     {
+      "wall_s": 29.317,
+      "cpu_s": 71.37,
+      "peak_mib": 936.6,
+      "bytes": 22655037,
+      "lowest_buffer": 0.423
+     },
+     {
+      "wall_s": 29.543,
+      "cpu_s": 71.82,
+      "peak_mib": 932.8,
+      "bytes": 22727635,
+      "lowest_buffer": 0.423
+     },
+     {
+      "wall_s": 29.375,
+      "cpu_s": 71.11,
+      "peak_mib": 936.7,
+      "bytes": 22675088,
+      "lowest_buffer": 0.423
+     }
+    ],
+    "sound": {
+     "before": 4924,
+     "after": 4908
+    },
+    "picture": {
+     "ssim": 0.95437,
+     "worst_frame": 0.67728,
+     "worst_at_s": 10.97,
+     "frames": 900,
+     "frames_wanted": 900,
+     "frames_on_time": true
+    }
+   }
+  }
+ },
+ {
+  "environment": {
+   "date": "2026-12-24",
+   "commit": "27f2ea9617e3c2995e56f7d6648fd55d4669b8fb",
+   "runner": "GitHub-hosted ubuntu26, image 20261214.36.1",
+   "cpu": "Intel(R) Xeon(R) 6975P-C",
+   "cpus": 4,
+   "memory_gib": 15.3,
+   "ffmpeg": "8.0.1-3ubuntu2",
+   "run": "https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51558320388"
+  },
+  "before": "3410024ddb9f780286c825fd223d06931b9b6e1c",
+  "failed_before": 0,
+  "cases": {
+   "60 s": {
+    "before": [
+     {
+      "wall_s": 85.345,
+      "cpu_s": 249.19,
+      "peak_mib": 2454.5,
+      "bytes": 45296267,
+      "lowest_buffer": 0.467
+     },
+     {
+      "wall_s": 85.632,
+      "cpu_s": 250.12,
+      "peak_mib": 2541.0,
+      "bytes": 45334770,
+      "lowest_buffer": 0.474
+     },
+     {
+      "wall_s": 84.34,
+      "cpu_s": 247.1,
+      "peak_mib": 2477.2,
+      "bytes": 45367580,
+      "lowest_buffer": 0.472
+     },
+     {
+      "wall_s": 86.283,
+      "cpu_s": 252.27,
+      "peak_mib": 2456.4,
+      "bytes": 45353627,
+      "lowest_buffer": 0.451
+     },
+     {
+      "wall_s": 86.654,
+      "cpu_s": 252.26,
+      "peak_mib": 2419.2,
+      "bytes": 45402107,
+      "lowest_buffer": 0.44
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 70.065,
+      "cpu_s": 230.44,
+      "peak_mib": 1169.7,
+      "bytes": 47182017,
+      "lowest_buffer": 0.436
+     },
+     {
+      "wall_s": 70.352,
+      "cpu_s": 231.15,
+      "peak_mib": 1167.5,
+      "bytes": 47091179,
+      "lowest_buffer": 0.44
+     },
+     {
+      "wall_s": 70.093,
+      "cpu_s": 230.31,
+      "peak_mib": 1167.5,
+      "bytes": 47145477,
+      "lowest_buffer": 0.427
+     },
+     {
+      "wall_s": 71.013,
+      "cpu_s": 232.93,
+      "peak_mib": 1165.9,
+      "bytes": 47151990,
+      "lowest_buffer": 0.441
+     },
+     {
+      "wall_s": 71.191,
+      "cpu_s": 233.34,
+      "peak_mib": 1168.4,
+      "bytes": 47117268,
+      "lowest_buffer": 0.426
+     }
+    ],
+    "sound": {
+     "before": 5889,
+     "after": 5882
+    },
+    "picture": {
+     "ssim": 0.9963,
+     "worst_frame": 0.9511,
+     "worst_at_s": 23.07,
+     "frames": 1800,
+     "frames_wanted": 1800,
+     "frames_on_time": true
+    }
+   }
+  }
+ },
+ {
+  "environment": {
+   "date": "2026-12-24",
+   "commit": "27f2ea9617e3c2995e56f7d6648fd55d4669b8fb",
+   "runner": "GitHub-hosted ubuntu26, image 20261214.36.1",
+   "cpu": "Intel(R) Xeon(R) 6975P-C",
+   "cpus": 4,
+   "memory_gib": 15.3,
+   "ffmpeg": "8.0.1-3ubuntu2",
+   "run": "https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51558320388"
+  },
+  "before": "3410024ddb9f780286c825fd223d06931b9b6e1c",
+  "failed_before": 0,
+  "cases": {
+   "picture": {
+    "before": [
+     {
+      "wall_s": 16.557,
+      "cpu_s": 43.62,
+      "peak_mib": 704.1,
+      "bytes": 10722851,
+      "lowest_buffer": 0.429
+     },
+     {
+      "wall_s": 16.527,
+      "cpu_s": 43.53,
+      "peak_mib": 704.3,
+      "bytes": 10697075,
+      "lowest_buffer": 0.446
+     },
+     {
+      "wall_s": 16.884,
+      "cpu_s": 44.12,
+      "peak_mib": 705.5,
+      "bytes": 10767416,
+      "lowest_buffer": 0.413
+     },
+     {
+      "wall_s": 16.978,
+      "cpu_s": 44.44,
+      "peak_mib": 706.1,
+      "bytes": 10773318,
+      "lowest_buffer": 0.411
+     },
+     {
+      "wall_s": 17.269,
+      "cpu_s": 45.22,
+      "peak_mib": 709.7,
+      "bytes": 10748971,
+      "lowest_buffer": 0.425
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 11.547,
+      "cpu_s": 38.59,
+      "peak_mib": 712.6,
+      "bytes": 10786653,
+      "lowest_buffer": 0.436
+     },
+     {
+      "wall_s": 11.512,
+      "cpu_s": 38.55,
+      "peak_mib": 713.6,
+      "bytes": 10766742,
+      "lowest_buffer": 0.437
+     },
+     {
+      "wall_s": 11.819,
+      "cpu_s": 39.35,
+      "peak_mib": 706.0,
+      "bytes": 10795330,
+      "lowest_buffer": 0.441
+     },
+     {
+      "wall_s": 11.881,
+      "cpu_s": 39.74,
+      "peak_mib": 711.5,
+      "bytes": 10777282,
+      "lowest_buffer": 0.43
+     },
+     {
+      "wall_s": 12.189,
+      "cpu_s": 40.78,
+      "peak_mib": 710.5,
+      "bytes": 10788294,
+      "lowest_buffer": 0.442
+     }
+    ],
+    "sound": {
+     "before": 6636,
+     "after": 6665
+    },
+    "picture": {
+     "ssim": 0.98892,
+     "worst_frame": 0.98336,
+     "worst_at_s": 9.67,
+     "frames": 300,
+     "frames_wanted": 300,
+     "frames_on_time": true
+    }
+   },
+   "picture, supersample 2": {
+    "before": [
+     {
+      "wall_s": 12.473,
+      "cpu_s": 41.22,
+      "peak_mib": 653.7,
+      "bytes": 10863472,
+      "lowest_buffer": 0.406
+     },
+     {
+      "wall_s": 12.39,
+      "cpu_s": 41.25,
+      "peak_mib": 655.9,
+      "bytes": 10895248,
+      "lowest_buffer": 0.432
+     },
+     {
+      "wall_s": 12.708,
+      "cpu_s": 42.16,
+      "peak_mib": 657.4,
+      "bytes": 10807163,
+      "lowest_buffer": 0.441
+     },
+     {
+      "wall_s": 12.749,
+      "cpu_s": 41.98,
+      "peak_mib": 659.6,
+      "bytes": 10866462,
+      "lowest_buffer": 0.399
+     },
+     {
+      "wall_s": 12.983,
+      "cpu_s": 42.84,
+      "peak_mib": 654.6,
+      "bytes": 10857397,
+      "lowest_buffer": 0.411
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 10.31,
+      "cpu_s": 35.19,
+      "peak_mib": 644.0,
+      "bytes": 10836655,
+      "lowest_buffer": 0.405
+     },
+     {
+      "wall_s": 10.333,
+      "cpu_s": 35.17,
+      "peak_mib": 644.7,
+      "bytes": 10853796,
+      "lowest_buffer": 0.392
+     },
+     {
+      "wall_s": 10.712,
+      "cpu_s": 36.53,
+      "peak_mib": 644.4,
+      "bytes": 10853710,
+      "lowest_buffer": 0.397
+     },
+     {
+      "wall_s": 10.553,
+      "cpu_s": 36.0,
+      "peak_mib": 645.3,
+      "bytes": 10878127,
+      "lowest_buffer": 0.407
+     },
+     {
+      "wall_s": 10.753,
+      "cpu_s": 36.43,
+      "peak_mib": 646.8,
+      "bytes": 10844183,
+      "lowest_buffer": 0.396
+     }
+    ],
+    "sound": {
+     "before": 6661,
+     "after": 6662
+    },
+    "picture": {
+     "ssim": 0.98137,
+     "worst_frame": 0.9623,
+     "worst_at_s": 8.57,
+     "frames": 300,
+     "frames_wanted": 300,
+     "frames_on_time": true
+    }
+   },
+   "clip": {
+    "before": [
+     {
+      "wall_s": 12.608,
+      "cpu_s": 45.72,
+      "peak_mib": 672.4,
+      "bytes": 10591924,
+      "lowest_buffer": 0.63
+     },
+     {
+      "wall_s": 12.803,
+      "cpu_s": 46.45,
+      "peak_mib": 671.9,
+      "bytes": 10594016,
+      "lowest_buffer": 0.628
+     },
+     {
+      "wall_s": 13.004,
+      "cpu_s": 46.95,
+      "peak_mib": 671.1,
+      "bytes": 10609653,
+      "lowest_buffer": 0.628
+     },
+     {
+      "wall_s": 13.143,
+      "cpu_s": 47.68,
+      "peak_mib": 674.2,
+      "bytes": 10584433,
+      "lowest_buffer": 0.63
+     },
+     {
+      "wall_s": 13.17,
+      "cpu_s": 47.71,
+      "peak_mib": 673.9,
+      "bytes": 10584905,
+      "lowest_buffer": 0.627
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 12.606,
+      "cpu_s": 45.77,
+      "peak_mib": 671.2,
+      "bytes": 10583255,
+      "lowest_buffer": 0.629
+     },
+     {
+      "wall_s": 12.729,
+      "cpu_s": 46.08,
+      "peak_mib": 671.2,
+      "bytes": 10603788,
+      "lowest_buffer": 0.633
+     },
+     {
+      "wall_s": 13.109,
+      "cpu_s": 47.46,
+      "peak_mib": 673.4,
+      "bytes": 10530435,
+      "lowest_buffer": 0.63
+     },
+     {
+      "wall_s": 13.107,
+      "cpu_s": 47.29,
+      "peak_mib": 671.6,
+      "bytes": 10572476,
+      "lowest_buffer": 0.634
+     },
+     {
+      "wall_s": 13.192,
+      "cpu_s": 47.69,
+      "peak_mib": 672.5,
+      "bytes": 10576350,
+      "lowest_buffer": 0.636
+     }
+    ],
+    "sound": {
+     "before": 4613,
+     "after": 5140
+    },
+    "picture": {
+     "ssim": 1.0,
+     "worst_frame": 1.0,
+     "worst_at_s": 0.0,
+     "frames": 300,
+     "frames_wanted": 300,
+     "frames_on_time": true
+    }
+   }
+  }
+ },
+ {
+  "environment": {
+   "date": "2026-12-24",
+   "commit": "27f2ea9617e3c2995e56f7d6648fd55d4669b8fb",
+   "runner": "GitHub-hosted ubuntu26, image 20261214.36.1",
+   "cpu": "AMD EPYC 9V45 96-Core Processor",
+   "cpus": 4,
+   "memory_gib": 15.6,
+   "ffmpeg": "8.0.1-3ubuntu2",
+   "run": "https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51558320388"
+  },
+  "before": "3410024ddb9f780286c825fd223d06931b9b6e1c",
+  "failed_before": 0,
+  "cases": {
+   "picture, graded": {
+    "before": [
+     {
+      "wall_s": 17.358,
+      "cpu_s": 37.2,
+      "peak_mib": 698.2,
+      "bytes": 10832849,
+      "lowest_buffer": 0.409
+     },
+     {
+      "wall_s": 17.394,
+      "cpu_s": 37.39,
+      "peak_mib": 702.5,
+      "bytes": 10802660,
+      "lowest_buffer": 0.397
+     },
+     {
+      "wall_s": 17.648,
+      "cpu_s": 37.39,
+      "peak_mib": 702.2,
+      "bytes": 10813669,
+      "lowest_buffer": 0.399
+     },
+     {
+      "wall_s": 17.712,
+      "cpu_s": 37.88,
+      "peak_mib": 700.1,
+      "bytes": 10803503,
+      "lowest_buffer": 0.409
+     },
+     {
+      "wall_s": 17.447,
+      "cpu_s": 37.11,
+      "peak_mib": 701.0,
+      "bytes": 10791562,
+      "lowest_buffer": 0.421
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 9.982,
+      "cpu_s": 29.8,
+      "peak_mib": 738.0,
+      "bytes": 10872179,
+      "lowest_buffer": 0.424
+     },
+     {
+      "wall_s": 9.993,
+      "cpu_s": 29.95,
+      "peak_mib": 739.6,
+      "bytes": 10882420,
+      "lowest_buffer": 0.402
+     },
+     {
+      "wall_s": 10.317,
+      "cpu_s": 30.53,
+      "peak_mib": 737.1,
+      "bytes": 10926288,
+      "lowest_buffer": 0.395
+     },
+     {
+      "wall_s": 10.22,
+      "cpu_s": 30.23,
+      "peak_mib": 740.7,
+      "bytes": 10895331,
+      "lowest_buffer": 0.401
+     },
+     {
+      "wall_s": 10.09,
+      "cpu_s": 29.8,
+      "peak_mib": 744.8,
+      "bytes": 10884643,
+      "lowest_buffer": 0.405
+     }
+    ],
+    "sound": {
+     "before": 6578,
+     "after": 6557
+    },
+    "picture": {
+     "ssim": 0.98408,
+     "worst_frame": 0.97817,
+     "worst_at_s": 8.9,
+     "frames": 300,
+     "frames_wanted": 300,
+     "frames_on_time": true
+    }
+   },
+   "picture, contain": {
+    "before": [
+     {
+      "wall_s": 10.714,
+      "cpu_s": 27.83,
+      "peak_mib": 649.5,
+      "bytes": 2712513,
+      "lowest_buffer": 0.872
+     },
+     {
+      "wall_s": 10.87,
+      "cpu_s": 27.71,
+      "peak_mib": 650.6,
+      "bytes": 2713898,
+      "lowest_buffer": 0.872
+     },
+     {
+      "wall_s": 10.726,
+      "cpu_s": 27.48,
+      "peak_mib": 648.3,
+      "bytes": 2712513,
+      "lowest_buffer": 0.872
+     },
+     {
+      "wall_s": 10.973,
+      "cpu_s": 28.0,
+      "peak_mib": 649.7,
+      "bytes": 2712721,
+      "lowest_buffer": 0.872
+     },
+     {
+      "wall_s": 10.973,
+      "cpu_s": 28.14,
+      "peak_mib": 648.3,
+      "bytes": 2712557,
+      "lowest_buffer": 0.872
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 10.135,
+      "cpu_s": 25.12,
+      "peak_mib": 837.9,
+      "bytes": 2682950,
+      "lowest_buffer": 0.871
+     },
+     {
+      "wall_s": 10.479,
+      "cpu_s": 25.24,
+      "peak_mib": 834.9,
+      "bytes": 2682687,
+      "lowest_buffer": 0.871
+     },
+     {
+      "wall_s": 9.91,
+      "cpu_s": 24.57,
+      "peak_mib": 835.7,
+      "bytes": 2682955,
+      "lowest_buffer": 0.871
+     },
+     {
+      "wall_s": 9.947,
+      "cpu_s": 25.07,
+      "peak_mib": 834.9,
+      "bytes": 2683395,
+      "lowest_buffer": 0.871
+     },
+     {
+      "wall_s": 10.144,
+      "cpu_s": 25.01,
+      "peak_mib": 834.6,
+      "bytes": 2682950,
+      "lowest_buffer": 0.871
+     }
+    ],
+    "sound": {
+     "before": 6594,
+     "after": 3934
+    },
+    "picture": {
+     "ssim": 0.98122,
+     "worst_frame": 0.97765,
+     "worst_at_s": 7.93,
+     "frames": 300,
+     "frames_wanted": 300,
+     "frames_on_time": true
+    }
+   },
+   "picture, blur_pad": {
+    "before": [
+     {
+      "wall_s": 11.434,
+      "cpu_s": 31.74,
+      "peak_mib": 1017.9,
+      "bytes": 3271779,
+      "lowest_buffer": 0.867
+     },
+     {
+      "wall_s": 11.496,
+      "cpu_s": 32.26,
+      "peak_mib": 1018.4,
+      "bytes": 3271209,
+      "lowest_buffer": 0.867
+     },
+     {
+      "wall_s": 11.335,
+      "cpu_s": 31.43,
+      "peak_mib": 1018.0,
+      "bytes": 3271117,
+      "lowest_buffer": 0.867
+     },
+     {
+      "wall_s": 11.501,
+      "cpu_s": 32.23,
+      "peak_mib": 1017.1,
+      "bytes": 3271095,
+      "lowest_buffer": 0.867
+     },
+     {
+      "wall_s": 11.227,
+      "cpu_s": 31.49,
+      "peak_mib": 1025.0,
+      "bytes": 3271623,
+      "lowest_buffer": 0.867
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 10.692,
+      "cpu_s": 28.76,
+      "peak_mib": 1361.6,
+      "bytes": 3299072,
+      "lowest_buffer": 0.866
+     },
+     {
+      "wall_s": 10.908,
+      "cpu_s": 29.27,
+      "peak_mib": 1362.9,
+      "bytes": 3298050,
+      "lowest_buffer": 0.866
+     },
+     {
+      "wall_s": 10.982,
+      "cpu_s": 29.1,
+      "peak_mib": 1363.8,
+      "bytes": 3298168,
+      "lowest_buffer": 0.866
+     },
+     {
+      "wall_s": 11.04,
+      "cpu_s": 29.17,
+      "peak_mib": 1363.1,
+      "bytes": 3297585,
+      "lowest_buffer": 0.866
+     },
+     {
+      "wall_s": 11.075,
+      "cpu_s": 29.27,
+      "peak_mib": 1362.3,
+      "bytes": 3299199,
+      "lowest_buffer": 0.866
+     }
+    ],
+    "sound": {
+     "before": 5601,
+     "after": 6651
+    },
+    "picture": {
+     "ssim": 0.99074,
+     "worst_frame": 0.98724,
+     "worst_at_s": 8.9,
+     "frames": 300,
+     "frames_wanted": 300,
+     "frames_on_time": true
+    }
+   },
+   "picture, not moving": {
+    "before": [
+     {
+      "wall_s": 14.88,
+      "cpu_s": 54.14,
+      "peak_mib": 900.5,
+      "bytes": 5144055,
+      "lowest_buffer": 0.505
+     },
+     {
+      "wall_s": 15.112,
+      "cpu_s": 54.96,
+      "peak_mib": 894.5,
+      "bytes": 5143847,
+      "lowest_buffer": 0.505
+     },
+     {
+      "wall_s": 15.14,
+      "cpu_s": 54.73,
+      "peak_mib": 906.3,
+      "bytes": 5143123,
+      "lowest_buffer": 0.505
+     },
+     {
+      "wall_s": 15.043,
+      "cpu_s": 54.62,
+      "peak_mib": 892.1,
+      "bytes": 5143232,
+      "lowest_buffer": 0.505
+     },
+     {
+      "wall_s": 15.135,
+      "cpu_s": 54.97,
+      "peak_mib": 897.3,
+      "bytes": 5143847,
+      "lowest_buffer": 0.505
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 4.032,
+      "cpu_s": 11.97,
+      "peak_mib": 604.6,
+      "bytes": 5181574,
+      "lowest_buffer": 0.503
+     },
+     {
+      "wall_s": 4.06,
+      "cpu_s": 11.79,
+      "peak_mib": 605.2,
+      "bytes": 5185576,
+      "lowest_buffer": 0.503
+     },
+     {
+      "wall_s": 4.129,
+      "cpu_s": 12.06,
+      "peak_mib": 602.4,
+      "bytes": 5185059,
+      "lowest_buffer": 0.503
+     },
+     {
+      "wall_s": 4.047,
+      "cpu_s": 11.87,
+      "peak_mib": 605.4,
+      "bytes": 5183025,
+      "lowest_buffer": 0.503
+     },
+     {
+      "wall_s": 4.049,
+      "cpu_s": 11.92,
+      "peak_mib": 602.4,
+      "bytes": 5183152,
+      "lowest_buffer": 0.503
+     }
+    ],
+    "sound": {
+     "before": 3187,
+     "after": 5540
+    },
+    "picture": {
+     "ssim": 0.99051,
+     "worst_frame": 0.99022,
+     "worst_at_s": 2.03,
+     "frames": 300,
+     "frames_wanted": 300,
+     "frames_on_time": true
+    }
+   }
+  }
+ },
+ {
+  "environment": {
+   "date": "2026-12-24",
+   "commit": "27f2ea9617e3c2995e56f7d6648fd55d4669b8fb",
+   "runner": "GitHub-hosted ubuntu26, image 20261214.36.1",
+   "cpu": "AMD EPYC 7763 64-Core Processor",
+   "cpus": 4,
+   "memory_gib": 15.6,
+   "ffmpeg": "8.0.1-3ubuntu2",
+   "run": "https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51558320388"
+  },
+  "before": "3410024ddb9f780286c825fd223d06931b9b6e1c",
+  "failed_before": 0,
+  "cases": {
+   "dark_folklore_story": {
+    "before": [
+     {
+      "wall_s": 147.818,
+      "cpu_s": 472.84,
+      "peak_mib": 1577.0,
+      "bytes": 82448815,
+      "lowest_buffer": 0.264
+     },
+     {
+      "wall_s": 147.849,
+      "cpu_s": 473.49,
+      "peak_mib": 1580.1,
+      "bytes": 82462636,
+      "lowest_buffer": 0.236
+     },
+     {
+      "wall_s": 147.18,
+      "cpu_s": 473.11,
+      "peak_mib": 1572.6,
+      "bytes": 82482475,
+      "lowest_buffer": 0.237
+     },
+     {
+      "wall_s": 148.618,
+      "cpu_s": 477.82,
+      "peak_mib": 1580.6,
+      "bytes": 82485613,
+      "lowest_buffer": 0.261
+     },
+     {
+      "wall_s": 148.399,
+      "cpu_s": 476.67,
+      "peak_mib": 1576.5,
+      "bytes": 82452930,
+      "lowest_buffer": 0.23
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 125.594,
+      "cpu_s": 441.52,
+      "peak_mib": 1092.4,
+      "bytes": 82366767,
+      "lowest_buffer": 0.251
+     },
+     {
+      "wall_s": 125.597,
+      "cpu_s": 442.37,
+      "peak_mib": 1092.5,
+      "bytes": 82332368,
+      "lowest_buffer": 0.284
+     },
+     {
+      "wall_s": 125.543,
+      "cpu_s": 443.27,
+      "peak_mib": 1092.5,
+      "bytes": 82417199,
+      "lowest_buffer": 0.259
+     },
+     {
+      "wall_s": 125.823,
+      "cpu_s": 444.06,
+      "peak_mib": 1092.7,
+      "bytes": 82377290,
+      "lowest_buffer": 0.282
+     },
+     {
+      "wall_s": 127.315,
+      "cpu_s": 446.98,
+      "peak_mib": 1092.6,
+      "bytes": 82433117,
+      "lowest_buffer": 0.235
+     }
+    ],
+    "sound": {
+     "before": 246,
+     "after": 246
+    },
+    "picture": {
+     "ssim": 0.99177,
+     "worst_frame": 0.97032,
+     "worst_at_s": 6.4,
+     "frames": 1200,
+     "frames_wanted": 1200,
+     "frames_on_time": true
+    }
+   }
+  }
+ },
+ {
+  "environment": {
+   "date": "2026-12-24",
+   "commit": "27f2ea9617e3c2995e56f7d6648fd55d4669b8fb",
+   "runner": "GitHub-hosted ubuntu26, image 20261214.36.1",
+   "cpu": "AMD EPYC 9V74 80-Core Processor",
+   "cpus": 4,
+   "memory_gib": 15.6,
+   "ffmpeg": "8.0.1-3ubuntu2",
+   "run": "https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51558320388"
+  },
+  "before": "3410024ddb9f780286c825fd223d06931b9b6e1c",
+  "failed_before": 0,
+  "cases": {
+   "educational_explainer": {
+    "before": [
+     {
+      "wall_s": 41.615,
+      "cpu_s": 85.45,
+      "peak_mib": 1243.2,
+      "bytes": 7980546
+     },
+     {
+      "wall_s": 41.313,
+      "cpu_s": 85.47,
+      "peak_mib": 1237.5,
+      "bytes": 7980546
+     },
+     {
+      "wall_s": 41.372,
+      "cpu_s": 85.66,
+      "peak_mib": 1245.0,
+      "bytes": 7980546
+     },
+     {
+      "wall_s": 41.425,
+      "cpu_s": 85.62,
+      "peak_mib": 1246.1,
+      "bytes": 7980845
+     },
+     {
+      "wall_s": 41.205,
+      "cpu_s": 85.16,
+      "peak_mib": 1243.2,
+      "bytes": 7980851
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 27.327,
+      "cpu_s": 61.86,
+      "peak_mib": 1219.4,
+      "bytes": 8008785
+     },
+     {
+      "wall_s": 27.17,
+      "cpu_s": 61.84,
+      "peak_mib": 1224.9,
+      "bytes": 8008782
+     },
+     {
+      "wall_s": 27.324,
+      "cpu_s": 62.02,
+      "peak_mib": 1221.7,
+      "bytes": 8008785
+     },
+     {
+      "wall_s": 27.142,
+      "cpu_s": 62.0,
+      "peak_mib": 1225.0,
+      "bytes": 8008782
+     },
+     {
+      "wall_s": 27.457,
+      "cpu_s": 62.14,
+      "peak_mib": 1224.7,
+      "bytes": 8008781
+     }
+    ],
+    "sound": {
+     "before": 150,
+     "after": 150
+    },
+    "picture": {
+     "ssim": 0.99795,
+     "worst_frame": 0.96496,
+     "worst_at_s": 18.13,
+     "frames": 888,
+     "frames_wanted": 888,
+     "frames_on_time": true
+    }
+   },
+   "stress_test_edge_cases": {
+    "before": [
+     {
+      "wall_s": 32.955,
+      "cpu_s": 57.42,
+      "peak_mib": 2092.1,
+      "bytes": 3760131
+     },
+     {
+      "wall_s": 33.183,
+      "cpu_s": 57.73,
+      "peak_mib": 2090.2,
+      "bytes": 3760131
+     },
+     {
+      "wall_s": 32.698,
+      "cpu_s": 57.26,
+      "peak_mib": 2086.8,
+      "bytes": 3760131
+     },
+     {
+      "wall_s": 33.075,
+      "cpu_s": 57.67,
+      "peak_mib": 2088.8,
+      "bytes": 3760131
+     },
+     {
+      "wall_s": 33.088,
+      "cpu_s": 57.56,
+      "peak_mib": 2143.9,
+      "bytes": 3760131
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 17.211,
+      "cpu_s": 37.79,
+      "peak_mib": 1846.7,
+      "bytes": 3696061
+     },
+     {
+      "wall_s": 17.347,
+      "cpu_s": 38.17,
+      "peak_mib": 1959.8,
+      "bytes": 3696061
+     },
+     {
+      "wall_s": 17.281,
+      "cpu_s": 38.0,
+      "peak_mib": 1843.4,
+      "bytes": 3696061
+     },
+     {
+      "wall_s": 17.296,
+      "cpu_s": 38.11,
+      "peak_mib": 1989.5,
+      "bytes": 3696061
+     },
+     {
+      "wall_s": 17.296,
+      "cpu_s": 37.99,
+      "peak_mib": 1846.9,
+      "bytes": 3696061
+     }
+    ],
+    "sound": {
+     "before": 0,
+     "after": 0
+    },
+    "picture": {
+     "ssim": 0.9983,
+     "worst_frame": 0.96884,
+     "worst_at_s": 7.2,
+     "frames": 642,
+     "frames_wanted": 642,
+     "frames_on_time": true
+    }
+   }
+  }
+ },
+ {
+  "environment": {
+   "date": "2026-12-24",
+   "commit": "27f2ea9617e3c2995e56f7d6648fd55d4669b8fb",
+   "runner": "GitHub-hosted ubuntu26, image 20261214.36.1",
+   "cpu": "AMD EPYC 9V45 96-Core Processor",
+   "cpus": 4,
+   "memory_gib": 15.6,
+   "ffmpeg": "8.0.1-3ubuntu2",
+   "run": "https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51558320388"
+  },
+  "before": "3410024ddb9f780286c825fd223d06931b9b6e1c",
+  "failed_before": 1,
+  "cases": {
+   "tech_repo_demo": {
+    "before": [
+     {
+      "wall_s": 45.374,
+      "cpu_s": 93.22,
+      "peak_mib": 1492.4,
+      "bytes": 7851402,
+      "lowest_buffer": 0.898
+     },
+     {
+      "wall_s": 46.189,
+      "cpu_s": 93.92,
+      "peak_mib": 1510.8,
+      "bytes": 7852241,
+      "lowest_buffer": 0.898
+     },
+     {
+      "wall_s": 45.515,
+      "cpu_s": 93.18,
+      "peak_mib": 1516.3,
+      "bytes": 7852124,
+      "lowest_buffer": 0.898
+     },
+     {
+      "wall_s": 46.887,
+      "cpu_s": 94.72,
+      "peak_mib": 1469.9,
+      "bytes": 7852380,
+      "lowest_buffer": 0.898
+     },
+     {
+      "wall_s": 45.98,
+      "cpu_s": 93.95,
+      "peak_mib": 1470.3,
+      "bytes": 7852195,
+      "lowest_buffer": 0.898
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 30.46,
+      "cpu_s": 73.15,
+      "peak_mib": 1528.5,
+      "bytes": 8014655,
+      "lowest_buffer": 0.898
+     },
+     {
+      "wall_s": 30.604,
+      "cpu_s": 73.57,
+      "peak_mib": 1528.5,
+      "bytes": 8014629,
+      "lowest_buffer": 0.898
+     },
+     {
+      "wall_s": 30.804,
+      "cpu_s": 74.03,
+      "peak_mib": 1528.3,
+      "bytes": 8014654,
+      "lowest_buffer": 0.898
+     },
+     {
+      "wall_s": 30.004,
+      "cpu_s": 72.05,
+      "peak_mib": 1528.4,
+      "bytes": 8014649,
+      "lowest_buffer": 0.898
+     },
+     {
+      "wall_s": 30.984,
+      "cpu_s": 74.57,
+      "peak_mib": 1528.9,
+      "bytes": 8014937,
+      "lowest_buffer": 0.898
+     }
+    ],
+    "sound": {
+     "before": 522,
+     "after": 522
+    },
+    "picture": {
+     "ssim": 0.99916,
+     "worst_frame": 0.96758,
+     "worst_at_s": 4.65,
+     "frames": 1314,
+     "frames_wanted": 1314,
+     "frames_on_time": true
+    }
+   }
+  }
+ },
+ {
+  "environment": {
+   "date": "2026-12-24",
+   "commit": "27f2ea9617e3c2995e56f7d6648fd55d4669b8fb",
+   "runner": "GitHub-hosted ubuntu26, image 20261214.36.1",
+   "cpu": "AMD EPYC 7763 64-Core Processor",
+   "cpus": 4,
+   "memory_gib": 15.6,
+   "ffmpeg": "8.0.1-3ubuntu2",
+   "run": "https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51558320388"
+  },
+  "before": "3410024ddb9f780286c825fd223d06931b9b6e1c",
+  "failed_before": 0,
+  "cases": {
+   "travel_cinematic_broll": {
+    "before": [
+     {
+      "wall_s": 37.692,
+      "cpu_s": 125.18,
+      "peak_mib": 2036.1,
+      "bytes": 23120454
+     },
+     {
+      "wall_s": 37.171,
+      "cpu_s": 124.89,
+      "peak_mib": 2036.2,
+      "bytes": 23120150
+     },
+     {
+      "wall_s": 37.134,
+      "cpu_s": 124.85,
+      "peak_mib": 2056.2,
+      "bytes": 23120491
+     },
+     {
+      "wall_s": 37.485,
+      "cpu_s": 124.97,
+      "peak_mib": 2078.3,
+      "bytes": 23120442
+     },
+     {
+      "wall_s": 37.571,
+      "cpu_s": 125.18,
+      "peak_mib": 2042.5,
+      "bytes": 23120605
+     }
+    ],
+    "after": [
+     {
+      "wall_s": 37.305,
+      "cpu_s": 118.13,
+      "peak_mib": 1234.3,
+      "bytes": 23584540
+     },
+     {
+      "wall_s": 37.891,
+      "cpu_s": 117.95,
+      "peak_mib": 1222.1,
+      "bytes": 23584260
+     },
+     {
+      "wall_s": 37.382,
+      "cpu_s": 117.29,
+      "peak_mib": 1233.6,
+      "bytes": 23579239
+     },
+     {
+      "wall_s": 37.179,
+      "cpu_s": 117.39,
+      "peak_mib": 1230.9,
+      "bytes": 23584540
+     },
+     {
+      "wall_s": 37.173,
+      "cpu_s": 117.42,
+      "peak_mib": 1219.3,
+      "bytes": 23584101
+     }
+    ],
+    "sound": {
+     "before": 458,
+     "after": 1741
+    },
+    "picture": {
+     "ssim": 0.99989,
+     "worst_frame": 0.99977,
+     "worst_at_s": 30.0,
+     "frames": 936,
+     "frames_wanted": 936,
+     "frames_on_time": true
+    }
+   }
+  }
+ }
+]

@@ -38,8 +38,9 @@ downloaded, and then renders [`examples/demo/timeline.json`](examples/demo/timel
 [Actions page](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions) and download the
 `demo-video` artifact (GitHub asks you to sign in for that).
 
-Rendering is slower than playing: a 30 second video took 61.5 s and 1.5 GiB of memory on 2026-12-23 (commit `940dcfa`,
-GitHub runner `ubuntu-26.04`, 4 vCPUs of an AMD EPYC 9V74, FFmpeg 8.0.1, [run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51316576882)).
+Rendering is slower than playing: a 30 second video took 39.7 s and 1.1 GiB of memory on 2026-12-24 (commit `27f2ea9`,
+GitHub runner `ubuntu-26.04`, 4 vCPUs of an AMD EPYC 9V74, FFmpeg 8.0.1, [run](https://github.com/foxfordkz-cyber/clipforge-pipeline/actions/runs/51558320388)).
+A 60 second video needed the same memory.
 [BENCHMARK_PLAN.md](BENCHMARK_PLAN.md) has the other cases and what makes a video slow.
 
 For your own timeline:

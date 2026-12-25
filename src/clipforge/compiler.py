@@ -6,7 +6,10 @@ from fixed lists, so there is nothing to escape.
 """
 from __future__ import annotations
 
+from bisect import bisect
 from dataclasses import dataclass
+from itertools import accumulate, pairwise
+from math import ceil
 from pathlib import Path
 
 from clipforge.timeline.models import AudioTrack, ImageScene, KenBurns, Scene, SceneFx, Timeline, VideoScene
@@ -68,6 +71,9 @@ def _rgb(color: str) -> str:
 # --------------------------------------------------------------------------- video
 
 
+BT709 = "out_color_matrix=bt709:out_range=tv"  # the colours of the finished file
+
+
 def _fit(k: int, mode: str, w: int, h: int, background: str) -> str:
     cover = f"scale={w}:{h}:force_original_aspect_ratio=increase:flags="
     inside = f"scale={w}:{h}:force_original_aspect_ratio=decrease:flags=lanczos"
@@ -81,8 +87,9 @@ def _fit(k: int, mode: str, w: int, h: int, background: str) -> str:
             f"[s{k}blur][s{k}front]overlay=(W-w)/2:(H-h)/2,setsar=1")
 
 
-def _zoompan(m: KenBurns, frames: int, w: int, h: int, fps: int) -> str:
-    p = f"(on/{max(1, frames - 1)})"
+def _zoompan(m: KenBurns, length: int, first: int, frames: int, w: int, h: int, fps: int, add: str = "") -> str:
+    """`frames` frames, from frame `first` on, of a move that takes `length` frames. `add` shifts the position."""
+    p = f"({f'(on+{first})' if first else 'on'}/{max(1, length - 1)})"
     e = {"linear": p, "ease_in_out": f"((1-cos(PI*{p}))/2)", "ease_out": f"(1-pow(1-{p},2))"}[m.easing]
 
     def ease(a: float, b: float) -> str:
@@ -93,18 +100,37 @@ def _zoompan(m: KenBurns, frames: int, w: int, h: int, fps: int) -> str:
 
     # One frame more than needed: the fps filter that follows drops zoompan's last frame (section 5.2).
     return (f"zoompan=z='{ease(m.zoom_start, m.zoom_end)}'"
-            f":x='{corner('iw', m.focus_start.x, m.focus_end.x)}'"
-            f":y='{corner('ih', m.focus_start.y, m.focus_end.y)}'"
+            f":x='{add}{corner('iw', m.focus_start.x, m.focus_end.x)}'"
+            f":y='{add}{corner('ih', m.focus_start.y, m.focus_end.y)}'"
             f":d={frames + 1}:s={w}x{h}:fps={fps},setsar=1")
 
 
-def _fx(fx: SceneFx | None) -> list[str]:
+def _move(k: int, m: KenBurns, length: int, first: int, frames: int, w: int, h: int, fps: int) -> str:
+    """Pan and zoom over a yuv420p picture, one plane at a time (section 5.2).
+
+    zoompan rounds a position down to a whole pixel, and in yuv420p to every second one. That would double the steps of
+    a slow move. A pixel of the colour planes is as wide as two of the picture, so they take the nearest one.
+    """
+    luma = _zoompan(m, length, first, frames, w, h, fps)
+    colour = _zoompan(m, length, first, frames, w // 2, h // 2, fps, "0.5+")
+    return (f"extractplanes=y+u+v[s{k}y][s{k}u][s{k}v];\n[s{k}y]{luma}[s{k}ym];\n[s{k}u]{colour}[s{k}um];\n"
+            f"[s{k}v]{colour}[s{k}vm];\n[s{k}ym][s{k}um][s{k}vm]mergeplanes=format=yuv420p:map1s=1:map2s=2,"
+            "setparams=range=tv:colorspace=bt709")
+
+
+def _grade(fx: SceneFx | None) -> list[str]:
+    if not fx or not fx.grade:
+        return []
+    g = fx.grade
+    return [f"eq=brightness={num(g.brightness)}:contrast={num(g.contrast)}"
+            f":saturation={num(g.saturation)}:gamma={num(g.gamma)}"]
+
+
+def _lens(fx: SceneFx | None) -> list[str]:
+    """Effects that stay in place while the picture moves."""
     if not fx:
         return []
     out = []
-    if g := fx.grade:
-        out.append(f"eq=brightness={num(g.brightness)}:contrast={num(g.contrast)}"
-                   f":saturation={num(g.saturation)}:gamma={num(g.gamma)}")
     if fx.vignette:
         out.append(f"vignette=angle={num(fx.vignette.angle)}")
     if fx.grain:
@@ -112,29 +138,40 @@ def _fx(fx: SceneFx | None) -> list[str]:
     return out
 
 
-def _scene(k: int, s: Scene, frames: int, tl: Timeline, media: MediaMap, n_inputs: int) -> tuple[list[str], str]:
-    """Input arguments and the filter chain that ends in [s<k>] with exactly `frames` frames."""
+def _still(k: int, s: ImageScene, w: int, h: int, background: str) -> str:
+    """Everything that can be done to the picture once, before frames are made from it: size, grade and final colours.
+
+    FFmpeg would otherwise carry RGB or yuv444p through zoompan, which is slower, and convert every frame afterwards
+    (section 5.2).
+    """
+    fit, grade = _fit(k, s.fit, w, h, background), _grade(s.fx)
+    if s.fit == "cover":  # graded at its own size and converted while it is scaled: only one frame of 4320x7680 pixels
+        return ",".join([*(["format=yuv444p", *grade] if grade else []),
+                         fit.replace("flags=lanczos", f"flags=lanczos:{BT709}"), "format=yuv420p"])
+    if grade:  # the bars are graded too; yuv420p already in front of them halves the size of the pictures in between
+        fit = fit.replace("flags=lanczos", "flags=lanczos,format=yuv420p")
+    return ",".join([fit, *grade, f"scale={BT709}", "format=yuv420p"])
+
+
+def _scene(k: int, s: Scene, length: int, first: int, stop: int, tl: Timeline, media: MediaMap,
+           n_inputs: int) -> tuple[list[str], str]:
+    """Input arguments and the filter chain that ends in [s<k>] with exactly the frames first..stop-1 of the scene."""
+    frames = stop - first
     w, h, fps = tl.canvas.width, tl.canvas.height, tl.canvas.fps
     inputs: list[str] = []
     spare = num((frames + 1) / fps)  # one frame more than the trim below keeps
     if isinstance(s, ImageScene):
         # pattern_type none: a '%' in the file name is not a sequence pattern
-        inputs = ["-f", "image2", "-pattern_type", "none"]
-        path = str(media[s.src].path)
-        if s.motion:
-            n = s.motion.supersample
-            inputs += ["-i", path]
-            head = [_fit(k, s.fit, w * n, h * n, tl.canvas.background_color), _zoompan(s.motion, frames, w, h, fps)]
-        else:
-            inputs += ["-loop", "1", "-framerate", str(fps), "-t", spare, "-i", path]
-            head = [_fit(k, s.fit, w, h, tl.canvas.background_color)]
-        head[0] = f"[{n_inputs}:v]{head[0]}"
+        inputs = ["-f", "image2", "-pattern_type", "none", "-framerate", str(fps), "-i", str(media[s.src].path)]
+        n = s.motion.supersample if s.motion else 1
+        head = [f"[{n_inputs}:v]{_still(k, s, w * n, h * n, tl.canvas.background_color)}",
+                _move(k, s.motion, length, first, frames, w, h, fps) if s.motion else f"tpad=stop_mode=clone:stop={frames}"]
     elif isinstance(s, VideoScene):
         loop = s.loop_if_short and not s.trim_in
         if s.loop_if_short and s.trim_in:
             # -stream_loop would go back to the start of the file and show the part that trim_in skips.
             left = (media[s.src].duration or 0) - s.trim_in
-            if left < (frames - 2) / fps * s.speed:  # up to two missing frames are filled by tpad below
+            if left < (length - 2) / fps * s.speed:  # up to two missing frames are filled by tpad below
                 raise RenderError(f"scene '{s.id}': only {num(max(0, left))} s of the clip are left after trim_in, and "
                                   "looping a trimmed clip is not supported yet. Make the scene shorter, set "
                                   "loop_if_short to false to freeze the last frame, or cut the file")
@@ -142,36 +179,84 @@ def _scene(k: int, s: Scene, frames: int, tl: Timeline, media: MediaMap, n_input
                   *(["-stream_loop", "-1"] if loop else []), "-i", str(media[s.src].path)]
         head = [f"[{n_inputs}:v]setpts=(PTS-STARTPTS)/{num(s.speed)}", f"fps={fps}"]
         if not loop:
-            head.append(f"tpad=stop_mode=clone:stop_duration={spare}")
+            head.append(f"tpad=stop_mode=clone:stop_duration={num((length + 1) / fps)}")
+        if first:
+            head += [f"trim=start_frame={first}", "setpts=PTS-STARTPTS"]
         head.append(_fit(k, s.fit, w, h, tl.canvas.background_color))
     else:
         head = [f"color=c={_rgb(s.color)}:s={w}x{h}:r={fps}:d={spare}"]
-    tail = [f"fps={fps}", f"trim=end_frame={frames}", "settb=AVTB", "setpts=PTS-STARTPTS",
-            "scale=out_color_matrix=bt709:out_range=tv", "format=yuv420p"]
-    return inputs, ",".join([*head, *_fx(s.fx), *tail]) + f"[s{k}]"
+    exact = [f"fps={fps}", f"trim=end_frame={frames}", f"settb=1/{fps}", "setpts=PTS-STARTPTS"]
+    if isinstance(s, ImageScene):  # graded and converted already, see _still
+        return inputs, ",".join([*head, *_lens(s.fx), *exact]) + f"[s{k}]"
+    return inputs, ",".join([*head, *_grade(s.fx), *_lens(s.fx), *exact, f"scale={BT709}", "format=yuv420p"]) + f"[s{k}]"
 
 
-def _video(tl: Timeline, media: MediaMap, captions: bool) -> tuple[list[str], list[str]]:
+def _frames(tl: Timeline) -> tuple[list[int], list[int]]:
+    """Length of every scene and of every overlap. Whole frames, so rounding cannot build up over many scenes."""
     fps = tl.canvas.fps
-    # Whole frames from here on, so rounding cannot build up over many scenes.
-    lengths = [round(d * fps) for d in tl.scene_durations()]
-    overlaps = [round(t * fps) for t in tl.transition_durations()]
+    return [round(d * fps) for d in tl.scene_durations()], [round(t * fps) for t in tl.transition_durations()]
+
+
+PART_FILES = 5  # FFmpeg opens every picture and clip of a run at its start and keeps their memory until its end
+
+
+def split(tl: Timeline, seconds: float) -> list[tuple[int, int]]:
+    """Cut the video into parts of about `seconds`, shorter when there are many pictures and clips.
+
+    The parts are equally long, so many short pictures close together still share one part.
+
+    Returns (first frame, frame after the last one) of every part. A cut never falls into a transition. It falls on the
+    first frame that a scene has for itself. When none is near, a long picture or colour is cut in the middle, but not a
+    clip: the next part would decode everything before the cut for nothing.
+    """
+    lengths, overlaps = _frames(tl)
+    total = sum(lengths) - sum(overlaps)
+    begins = [0, *accumulate(length - overlap for length, overlap in zip(lengths, overlaps))]
+    alone = [begin + overlap for begin, overlap in zip(begins, [0, *overlaps])]
+    files = sum(s.type != "color" for s in tl.scenes)
+    n = max(1, round(total / (seconds * tl.canvas.fps)), ceil(files / PART_FILES))
+    cuts = [0]
+    for i in range(1, n):
+        wanted = round(i * total / n)
+        cut = min(alone, key=lambda frame: abs(frame - wanted))
+        if abs(cut - wanted) > total / n / 4:
+            k = bisect(begins, wanted) - 1
+            cut = alone[k] if tl.scenes[k].type == "video" else max(alone[k], wanted)
+        if cut > cuts[-1]:
+            cuts.append(cut)
+    return list(pairwise([*cuts, total]))
+
+
+def _video(tl: Timeline, media: MediaMap, captions: bool, part: tuple[int, int] | None = None) -> tuple[list[str], list[str]]:
+    fps = tl.canvas.fps
+    lengths, overlaps = _frames(tl)
+    start, end = part or (0, sum(lengths) - sum(overlaps))
     kinds = {(t.from_scene, t.to_scene): t.type for t in tl.transitions}
-    inputs, chains = [], []
+    inputs, chains, shown, begin = [], [], [], 0
     for k, s in enumerate(tl.scenes):
-        args, chain = _scene(k, s, lengths[k], tl, media, inputs.count("-i"))
-        inputs += args
-        chains.append(chain)
-    last, length = "s0", lengths[0]
-    for k, overlap in enumerate(overlaps):
-        if overlap:
-            kind = kinds[tl.scenes[k].id, tl.scenes[k + 1].id]
+        first, stop = max(0, start - begin), min(lengths[k], end - begin)
+        if first < stop:
+            args, chain = _scene(k, s, lengths[k], first, stop, tl, media, inputs.count("-i"))
+            inputs += args
+            chains.append(chain)
+            shown.append((k, stop - first))
+        begin += lengths[k] - (overlaps[k] if k < len(overlaps) else 0)
+    # Time is counted in frames (settb). In microseconds the rounding of one xfade adds to the next one: a later scene
+    # runs a frame late, and a part can get a frame too many, which would delay everything after it.
+    (k, length), *rest = shown
+    last = f"s{k}"
+    for k, frames in rest:
+        if overlap := overlaps[k - 1]:
+            kind = kinds[tl.scenes[k - 1].id, tl.scenes[k].id]
             join = f"xfade=transition={kind}:duration={num(overlap / fps)}:offset={num((length - overlap) / fps)}"
         else:
-            join = "concat=n=2:v=1:a=0"
-        chains.append(f"[{last}][s{k + 1}]{join}[x{k}]")
-        last, length = f"x{k}", length + lengths[k + 1] - overlap
-    chains.append(f"[{last}]" + (f"ass=filename={CAPTIONS_FILE}," if captions else "") + "format=yuv420p[vout]")
+            join = f"concat=n=2:v=1:a=0,settb=1/{fps}"
+        chains.append(f"[{last}][s{k}]{join}[x{k - 1}]")
+        last, length = f"x{k - 1}", length + frames - overlap
+    burn = f"ass=filename={CAPTIONS_FILE}," if captions else ""
+    if burn and start:  # captions are timed from the start of the whole video
+        burn = f"setpts=round((N+{start})/{fps}/TB),{burn}setpts=PTS-STARTPTS,"
+    chains.append(f"[{last}]{burn}format=yuv420p[vout]")
     return inputs, chains
 
 
@@ -274,26 +359,81 @@ def compile_measure(tl: Timeline, media: MediaMap) -> list[str]:
     return [*inputs, "-filter_complex", graph, "-map", "[aout]", "-f", "null", "-"]
 
 
+# Without these FFmpeg copies tags of the first input, such as the GPS position of a phone clip.
+NO_TAGS = ["-map_metadata", "-1", "-map_chapters", "-1"]
+
+
+BUFFER_START = 0.9  # x264 assumes that a player has filled this much of its buffer before it starts
+
+
+def buffer_after(tl: Timeline, frame_sizes: list[int], level: float = BUFFER_START) -> float:
+    """How full a player's buffer is, from 0 to 1, after frames of these sizes in bytes.
+
+    This is the model behind -maxrate and -bufsize: data arrives at the highest allowed bitrate, the buffer holds two
+    seconds of it, and every frame takes its size out.
+    """
+    if not tl.export_preset.max_bitrate_kbps:
+        return level
+    rate = tl.export_preset.max_bitrate_kbps * 1000
+    for size in frame_sizes:
+        level = min(1.0, level + (rate / tl.canvas.fps - 8 * size) / (2 * rate))
+    return max(0.0, level)
+
+
+def _encode_video(tl: Timeline, buffer: float = BUFFER_START) -> list[str]:
+    e, fps = tl.export_preset, tl.canvas.fps
+    limit = []
+    if e.max_bitrate_kbps:
+        limit = ["-maxrate", f"{e.max_bitrate_kbps}k", "-bufsize", f"{2 * e.max_bitrate_kbps}k"]
+        if buffer != BUFFER_START:  # 0 bits would mean "not set"
+            limit += ["-rc_init_occupancy", str(max(1, round(buffer * 2000 * e.max_bitrate_kbps)))]
+    return ["-c:v", "libx264", "-preset", e.preset, "-crf", str(e.crf), "-profile:v", e.profile, "-level:v", e.level,
+            "-pix_fmt", tl.canvas.pixel_format, "-r", str(fps), "-g", str(max(1, round(e.gop_seconds * fps))),
+            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", *limit]
+
+
+def _encode_audio(tl: Timeline) -> list[str]:
+    e = tl.export_preset
+    return ["-c:a", "aac", "-b:a", f"{e.audio_bitrate_kbps}k", "-ar", str(e.sample_rate), "-ac", "2"]
+
+
+def _finish(tl: Timeline, output: str) -> list[str]:
+    return ["-t", num(tl.total_duration()), *(["-movflags", "+faststart"] if tl.export_preset.faststart else []),
+            "-f", "mp4", output]
+
+
+def _sound(tl: Timeline, media: MediaMap, loudness: str, n_inputs: int) -> tuple[list[str], list[str]]:
+    """Input arguments and chains that end in [aout]. `loudness` is a loudnorm(...) filter, or empty to leave the mix."""
+    finish = f"aresample={tl.export_preset.sample_rate},atrim=end={num(tl.total_duration())}[aout]"
+    if not tl.audio_tracks:
+        return [], [f"anullsrc=r=48000:cl=stereo,{finish}"]
+    inputs, chains = _audio(tl, media, n_inputs)
+    return inputs, [*chains, f"[mix]{loudness + ',' if loudness else ''}{finish}"]
+
+
 def compile_render(tl: Timeline, media: MediaMap, output: str, *, loudness: str = "",
                    captions: bool = False) -> list[str]:
-    """Second pass: the video file. `loudness` is a loudnorm(...) filter, or empty to leave the mix as it is."""
+    """The whole video in one FFmpeg run."""
     inputs, chains = _video(tl, media, captions)
-    T, e, fps = num(tl.total_duration()), tl.export_preset, tl.canvas.fps
-    finish = f"aresample={e.sample_rate},atrim=end={T}[aout]"
-    if tl.audio_tracks:
-        audio_inputs, audio_chains = _audio(tl, media, inputs.count("-i"))
-        inputs += audio_inputs
-        chains += [*audio_chains, f"[mix]{loudness + ',' if loudness else ''}{finish}"]
-    else:
-        chains.append(f"anullsrc=r=48000:cl=stereo,{finish}")
-    limit = ["-maxrate", f"{e.max_bitrate_kbps}k", "-bufsize", f"{2 * e.max_bitrate_kbps}k"] if e.max_bitrate_kbps else []
-    return [
-        "-y", *inputs, "-filter_complex", ";\n".join(chains), "-map", "[vout]", "-map", "[aout]",
-        # Without these FFmpeg copies tags of the first input, such as the GPS position of a phone clip.
-        "-map_metadata", "-1", "-map_chapters", "-1",
-        "-c:v", "libx264", "-preset", e.preset, "-crf", str(e.crf), "-profile:v", e.profile, "-level:v", e.level,
-        "-pix_fmt", tl.canvas.pixel_format, "-r", str(fps), "-g", str(max(1, round(e.gop_seconds * fps))),
-        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv", *limit,
-        "-c:a", "aac", "-b:a", f"{e.audio_bitrate_kbps}k", "-ar", str(e.sample_rate), "-ac", "2",
-        "-t", T, *(["-movflags", "+faststart"] if e.faststart else []), "-f", "mp4", output,
-    ]
+    audio_inputs, audio_chains = _sound(tl, media, loudness, inputs.count("-i"))
+    return ["-y", *inputs, *audio_inputs, "-filter_complex", ";\n".join([*chains, *audio_chains]),
+            "-map", "[vout]", "-map", "[aout]", *NO_TAGS, *_encode_video(tl), *_encode_audio(tl), *_finish(tl, output)]
+
+
+def compile_part(tl: Timeline, media: MediaMap, part: tuple[int, int], output: str, *, captions: bool = False,
+                 buffer: float = BUFFER_START) -> list[str]:
+    """The pictures of one part from split(), encoded as in the finished file.
+
+    `buffer` is what the parts before this one leave of the player's buffer. Without it every part would count on a
+    nearly full one, and the joined file could break the bitrate limit.
+    """
+    inputs, chains = _video(tl, media, captions, part)
+    return ["-y", *inputs, "-filter_complex", ";\n".join(chains), "-map", "[vout]", *NO_TAGS,
+            *_encode_video(tl, buffer), "-f", "mp4", output]
+
+
+def compile_join(tl: Timeline, media: MediaMap, parts_list: str, output: str, *, loudness: str = "") -> list[str]:
+    """The whole sound, and the parts named in the file `parts_list`, which are not encoded again."""
+    inputs, chains = _sound(tl, media, loudness, 1)
+    return ["-y", "-f", "concat", "-i", parts_list, *inputs, "-filter_complex", ";\n".join(chains),
+            "-map", "0:v", "-map", "[aout]", *NO_TAGS, "-c:v", "copy", *_encode_audio(tl), *_finish(tl, output)]
