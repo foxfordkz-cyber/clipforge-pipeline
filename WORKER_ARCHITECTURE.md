@@ -259,7 +259,7 @@ Because outputs are content-addressed and published atomically (§8), even the r
 
 | Error class | Examples | Action |
 |---|---|---|
-| Permanent | Timeline fails validation; job key is not a plain file name; required asset missing; ffmpeg exits non-zero with `Invalid argument`, `No such file`, `Error initializing filter` | `failed` immediately, no retry |
+| Permanent | Timeline fails validation; job key is not a plain file name; required asset missing; FFmpeg ends without an error but wrote too few frames; ffmpeg exits non-zero with `Invalid argument`, `No such file`, `Error initializing filter` | `failed` immediately, no retry |
 | Retryable | `FFmpegTimeout` (wall clock or stall), worker killed (lease expiry), `ENOSPC` on temp dir, Redis connection error | Retry with backoff `10 s × 3^(attempt-1)`, max 3 attempts |
 | Cancel | User `DELETE /v1/jobs/{id}` | `cancelled`; FFmpeg process group killed; temp dir removed |
 

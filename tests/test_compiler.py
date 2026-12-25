@@ -20,7 +20,7 @@ def load(path: Path) -> Timeline:
 
 def media_for(tl: Timeline, seconds: float = 60.0) -> dict:
     found = {s.src: Media(Path("/m") / s.src, seconds) for s in tl.scenes if s.type != "color"}
-    return found | {a.src: Media(Path("/m") / a.src, seconds) if a.required else None for a in tl.audio_tracks}
+    return found | {compiler.sound_of(a.src): Media(Path("/m") / a.src, seconds) if a.required else None for a in tl.audio_tracks}
 
 
 def graph(args: list[str]) -> str:
@@ -133,7 +133,7 @@ def test_no_sound_becomes_a_silent_track():
 
 def test_missing_optional_track_keeps_the_shape_of_the_mix():
     tl = timeline(audio_tracks=[track("vo", required=False), track("bed", ducking={"under": ["vo"]})])
-    args = compiler.compile_render(tl, {"vo.wav": None, "bed.wav": Media(Path("/bed.wav"), 9)}, "o.mp4")
+    args = compiler.compile_render(tl, {compiler.sound_of("vo.wav"): None, compiler.sound_of("bed.wav"): Media(Path("/bed.wav"), 9)}, "o.mp4")
     assert "anullsrc=r=48000:cl=stereo,atrim=end=4,asplit=2[a0][a0key1]" in graph(args)
     assert "[a0][a1duck]amix=inputs=2" in graph(args)
     assert args.count("-i") == 1
@@ -203,3 +203,11 @@ def test_trimmed_clip_that_would_have_to_loop_is_refused_with_advice():
     for media in (short, unknown):
         with pytest.raises(RenderError, match="scene 'a'.*loop_if_short to false"):
             compiler.compile_render(tl, media, "out.mp4")
+
+
+def test_a_measured_loudness_above_zero_is_lowered_first():
+    measured = {"input_i": "19.15", "input_tp": "20.00", "input_lra": "1.00", "input_thresh": "9.15", "target_offset": "0.10"}
+    assert compiler.loudnorm(timeline(), measured) == (
+        "volume=-19.15dB,loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=0:measured_TP=0.85:measured_LRA=1"
+        ":measured_thresh=-10:offset=0.1:linear=true")
+    assert compiler.loudnorm(timeline(), measured | {"input_i": "-9"}).startswith("loudnorm=I=-14:TP=-1.5:LRA=11:measured_I=-9:")

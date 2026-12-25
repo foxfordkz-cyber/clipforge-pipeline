@@ -49,7 +49,7 @@ async def render_timeline(tl: Timeline, asset_root: Path, work: Path, emit: Emit
                                 timeout_s=max(0.0, deadline - time.monotonic()))
 
     loudness = ""
-    if any(media[a.src] for a in tl.audio_tracks):
+    if any(media[compiler.sound_of(a.src)] for a in tl.audio_tracks):
         loudness = compiler.loudnorm(tl)
         if tl.export_preset.loudness.two_pass:
             await emit({"type": "stage", "stage": "loudness_measure"})
@@ -68,17 +68,35 @@ async def render_timeline(tl: Timeline, asset_root: Path, work: Path, emit: Emit
 
     if len(parts) == 1:
         await ffmpeg(compiler.compile_render(tl, media, "out.mp4", loudness=loudness, captions=bool(subtitles)), progress)
+        await asyncio.to_thread(_check_frames, work / "out.mp4", *parts[0])
         return work / "out.mp4"
 
     names, buffer = [f"part{i}.mp4" for i in range(len(parts))], compiler.BUFFER_START
     for (start, end), name in zip(parts, names):
         await ffmpeg(compiler.compile_part(tl, media, (start, end), name, captions=bool(subtitles), buffer=buffer), progress)
+        await asyncio.to_thread(_check_frames, work / name, start, end)
         if tl.export_preset.max_bitrate_kbps:
             buffer = compiler.buffer_after(tl, await asyncio.to_thread(_frame_sizes, work / name), buffer)
         done_s = end / tl.canvas.fps
     (work / "parts.txt").write_text("".join(f"file {name}\n" for name in names), encoding="utf-8", newline="\n")
     await ffmpeg(compiler.compile_join(tl, media, "parts.txt", "out.mp4", loudness=loudness))
+    await asyncio.to_thread(_check_frames, work / "out.mp4", 0, parts[-1][1])
     return work / "out.mp4"
+
+
+def _check_frames(video: Path, start: int, end: int) -> None:
+    """FFmpeg also ends without an error when a scene gave it too few pictures. Everything after it would be early.
+
+    The file is asked, because FFmpeg 6.1 reports 0 frames for a run that copies them.
+    """
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=nb_frames", "-of", "json",
+                          str(video)], capture_output=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL,
+                         timeout=60).stdout
+    streams = json.loads(out or "{}").get("streams")  # none when not a single frame was written
+    written = int(streams[0].get("nb_frames", 0)) if streams else 0
+    if written != end - start:
+        raise RenderError(f"FFmpeg wrote {written} of {end - start} frames, from frame {start} on. "
+                          "A clip there may have fewer pictures than its file says: check its length and trim_in")
 
 
 async def render_job(payload: dict, work: str, emit: Emit) -> str:
@@ -109,11 +127,11 @@ def find_media(tl: Timeline, asset_root: Path) -> tuple[MediaMap, list[str]]:
                 raise RenderError(f"scene '{s.id}': trim_in is past the end of {s.src} ({m.duration:g} s)")
     for a in tl.audio_tracks:
         try:
-            media[a.src] = _probe(_locate(root, a.src), "audio")
+            media[compiler.sound_of(a.src)] = _probe(_locate(root, a.src), "audio")
         except RenderError as e:
             if a.required:
                 raise
-            media[a.src] = None
+            media[compiler.sound_of(a.src)] = None
             warnings.append(f"audio track '{a.id}' replaced by silence: {e}")
     return media, warnings
 
@@ -130,14 +148,15 @@ def _locate(root: Path, src: str) -> Path:
 def _probe(path: Path, kind: str) -> Media:
     r = subprocess.run(
         ["ffprobe", "-v", "error", "-format_whitelist", compiler.MEDIA_FORMATS, "-select_streams", f"{kind[0]}:0",
-         "-show_entries", "stream=codec_type:format=duration", "-of", "json", str(path)],
+         "-show_entries", "stream=codec_type,duration:format=duration", "-of", "json", str(path)],
         capture_output=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=60)
     if r.returncode != 0:
         raise RenderError(f"{path.name} cannot be read as {kind}: {r.stderr.strip()[-300:]}")
     info = json.loads(r.stdout)
     if not info.get("streams"):
         raise RenderError(f"{path.name} has no {kind} stream")
-    duration = info.get("format", {}).get("duration")
+    # The file is as long as its longest stream, so ask the stream first. Some formats (.mkv) say it only for the file.
+    duration = info["streams"][0].get("duration") or info.get("format", {}).get("duration")
     return Media(path, float(duration) if duration else None)
 
 

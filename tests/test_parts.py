@@ -233,22 +233,21 @@ def test_a_graded_picture_and_a_graded_clip_have_the_same_colours(tmp_path):
 @needs_ffmpeg
 def test_the_time_limit_counts_for_the_whole_render(tmp_path, monkeypatch):
     """Each part alone would finish in time."""
-    slow = ["-re", "-f", "lavfi", "-i", "testsrc2=s=326x242:r=30:d=3", "-f", "null", "-"]
-    waiting = iter([slow] * 4)
-    monkeypatch.setattr(compiler, "compile_part", lambda *_, **__: next(waiting))
+    slow = ["-re", "-f", "lavfi", "-i", "testsrc2=s=326x242:r=30:d=3", "-preset", "ultrafast"]
+    monkeypatch.setattr(compiler, "compile_part", lambda tl, media, part, output, **_: [*slow, output])
 
     async def emit(event):
         pass
 
-    tl = timeline([color(f"s{i}", 1) for i in range(4)])
+    tl = timeline([color(f"s{i}", 3) for i in range(4)])
     with pytest.raises(FFmpegError, match="wall clock"):
-        asyncio.run(render_timeline(tl, tmp_path, tmp_path, emit, timeout_s=6, part_seconds=1))
+        asyncio.run(render_timeline(tl, tmp_path, tmp_path, emit, timeout_s=6, part_seconds=3))
     assert not ffmpeg_running("testsrc2=s=326x242")
 
 
 @needs_ffmpeg
 def test_cancelling_during_a_later_part_ends_the_render(tmp_path, monkeypatch):
-    quick = ["-f", "lavfi", "-i", "color=s=64x64:r=30:d=1", "-f", "null", "-"]
+    quick = ["-f", "lavfi", "-i", "color=s=64x64:r=30:d=1", "part0.mp4"]
     endless = ["-re", "-f", "lavfi", "-i", "testsrc2=s=328x242:r=30", "-f", "null", "-"]
     asked = []
     monkeypatch.setattr(compiler, "compile_part", lambda *_, **__: asked.append(1) or (quick if len(asked) == 1 else endless))

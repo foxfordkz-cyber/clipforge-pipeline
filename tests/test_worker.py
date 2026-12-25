@@ -305,7 +305,8 @@ def test_slot_stops_rendering_when_another_slot_of_the_same_worker_takes_over(tm
         return path
 
     async def run():
-        q = SQLiteQueue(str(tmp_path / "q.db"), lease_seconds=0.3)
+        # Not shorter: a heartbeat later than the lease costs the second attempt too, and there is no third one
+        q = SQLiteQueue(str(tmp_path / "q.db"), lease_seconds=3)
         stop = asyncio.Event()
         worker = asyncio.create_task(worker_main(q, render, *dirs, concurrency=2, idle_sleep=0.02, stop=stop))
         j = await q.enqueue("k", {}, max_attempts=2)
@@ -316,7 +317,7 @@ def test_slot_stops_rendering_when_another_slot_of_the_same_worker_takes_over(tm
             return "2" in started
 
         await until(second_attempt_started)
-        await asyncio.sleep(0.5)  # more than one heartbeat of the first slot
+        await asyncio.sleep(3.5)  # several heartbeats of the first slot, and longer than the lease of the second
         release.set()
 
         async def done():
