@@ -121,11 +121,11 @@ The `QueueBackend` contract in §4 is written so that this swap changes no calle
                                   EventBus.publish()  ──►  job_events table | Redis stream cf:events:{id}
 ```
 
-**Concurrency default = 1 render per worker.** One render's peak memory grows with the number of scenes
-(measured: 1.1 GiB for 15 s with 4 scenes, 2.4 GiB for 60 s with 16 scenes, see `BENCHMARK_PLAN.md`), so one render per
-container keeps `mem_limit` predictable. Scale by adding worker containers, each with a CPU and memory limit (§9).
-The demo keeps 2.5 to 2.9 of 4 cores busy, because the filters of a picture scene run on one thread. Two renders at once on 4 cores may
-therefore finish more videos per hour. That is not measured; `BENCHMARK_PLAN.md` §4.1 lists it as something to measure
+**Concurrency default = 1 render per worker.** One render's peak memory depends on the pictures and clips that
+are open at the same time (measured: 1.1 GiB for 15, 30 and 60 s of the demo scenes, 1.8 GiB for the template with the highest
+peak, see `BENCHMARK_PLAN.md`), so one render per container keeps `mem_limit` predictable. Scale by adding worker containers, each with a CPU and memory limit (§9).
+The demo keeps 3.4 of 4 cores busy. Two renders at once on 4 cores may still
+finish more videos per hour. That is not measured; `BENCHMARK_PLAN.md` §4.1 lists it as something to measure
 before changing the default.
 
 ---
@@ -337,7 +337,7 @@ proxies that block WebSockets; `Last-Event-ID` carries `seq`.
   6 h (covers `SIGKILL`/OOM where `finally` never ran), and nothing else in these folders. Running it per
   worker is safe because live attempts are younger than the cut-off (the wall-clock timeout cap is 3 h).
 * Put `CLIPFORGE_TMP` on local disk (container volume or `tmpfs` with a size limit), never on NFS. As a first
-  guess, not a measurement: 2× the final output size plus 200 MB.
+  guess, not a measurement: 2× the final output size plus 200 MB. A long video needs the 2×: its parts stay until the joined file is done.
 
 ---
 
@@ -394,7 +394,7 @@ services:
       CLIPFORGE_OUT: /work/out
     volumes: ["assets:/work/assets:ro", "out:/work/out", "tmp:/work/tmp"]
     cpus: "4"
-    mem_limit: 6g                   # ≥ 1.5 × peak memory of the longest timeline accepted (60 s, 16 scenes: 2.5 GiB)
+    mem_limit: 6g                   # ≥ 1.5 × peak memory of the largest timeline accepted (highest measured: 1.8 GiB)
     deploy: {replicas: 2}
     depends_on: {redis: {condition: service_healthy}}
 
