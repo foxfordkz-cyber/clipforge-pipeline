@@ -319,7 +319,7 @@ def test_video_without_sound_has_a_silent_track(tmp_path, tracks):
 
 def test_refusal_comes_before_any_ffmpeg_run(tmp_path, monkeypatch):
     """The loudness pass runs first, so a clip that is refused must not wait for it."""
-    media = {"v.mp4": Media(tmp_path / "v.mp4", 2), "a.wav": Media(tmp_path / "a.wav", 9)}
+    media = {"v.mp4": Media(tmp_path / "v.mp4", 2), compiler.sound_of("a.wav"): Media(tmp_path / "a.wav", 9)}
     monkeypatch.setattr(render_module.shutil, "which", lambda name: name)
     monkeypatch.setattr(render_module, "find_media", lambda tl, root: (media, []))
     started = []

@@ -271,7 +271,7 @@ S_k      = Σ_{i<k} (d_i − t_i)                 (output start of scene k; S_0 
 T        = Σ_{i=0..N−1} d_i − Σ_{k=0..N−2} t_k
 ```
 
-Equivalently, as the compiler builds it: keep a running length `L` (starting at `L = d_0`). For each *k*: if `t_k = 0`, emit `concat=n=2:v=1:a=0,settb=1/F` (`concat` itself counts in microseconds) and `L += d_{k+1}`; else emit `xfade=transition=…:duration=t_k:offset=L−t_k` and `L += d_{k+1} − t_k`. Cuts use `concat` because `xfade` with a 0-length duration is not a cut. The final `L` must equal `T`; the tests count the frames of rendered files.
+Equivalently, as the compiler builds it: keep a running length `L` (starting at `L = d_0`). For each *k*: if `t_k = 0`, emit `concat=n=2:v=1:a=0,settb=1/F` (`concat` itself counts in microseconds) and `L += d_{k+1}`; else emit `xfade=transition=…:duration=t_k:offset=L−t_k` and `L += d_{k+1} − t_k`. Cuts use `concat` because `xfade` with a 0-length duration is not a cut. The final `L` must equal `T`; the tests count the frames of rendered files. The renderer compares the frames that FFmpeg wrote with the plan after every run, because FFmpeg also ends without an error when a clip gave it too few pictures.
 
 **Worked example** (`educational_explainer.json`): `d = [3.2, 8, 8, 8, 4]`, `t = [0.4, 0.4, 0.4, 0.4]`.
 
@@ -370,6 +370,7 @@ From the JSON block that follows `[Parsed_loudnorm_…]` on stderr, read `input_
 ```
 
 * `linear=true` is a request: if the constant gain needed would push true peak over `TP`, `loudnorm` falls back to dynamic. With `print_format=json`, pass 2 would report this as `"normalization_type"`; the renderer does not log it yet.
+* `loudnorm` takes no `measured_I` above 0 LUFS, which a mix with a high `gain_db` can reach. Then `volume=-<input_i>dB` comes first, and `measured_I`, `measured_TP` and `measured_thresh` are lowered by the same amount.
 * If pass 1 reports `input_i` of `-inf` or below -70 (a silent mix), skip `loudnorm` and pass the audio through. Normalising silence is meaningless.
 * `two_pass: false` means single-pass dynamic only: it saves the first pass, but the gain follows the sound, so quiet and loud parts can pump. BENCHMARK_PLAN.md shows how little time the first pass takes.
 * Pass 1 and pass 2 measure the same graph; the compiler builds both from one function, so they cannot diverge.

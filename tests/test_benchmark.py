@@ -3,7 +3,7 @@ import compare_versions
 import pytest
 from render_benchmark import DEMO, markdown, timelines
 
-from clipforge.compiler import Media, check_supported, compile_render
+from clipforge.compiler import Media, check_supported, compile_render, sound_of
 from clipforge.timeline.models import Timeline
 
 CASES = {name: Timeline.model_validate(doc) for name, doc in timelines().items()}
@@ -16,7 +16,8 @@ def test_case_has_the_length_its_name_promises_and_compiles(name, seconds, scene
     tl = CASES[name]
     assert (round(tl.total_duration() * tl.canvas.fps), len(tl.scenes)) == (round(seconds * tl.canvas.fps), scenes)
     check_supported(tl)
-    media = {item.src: Media(DEMO / item.src, 16) for item in [*tl.scenes, *tl.audio_tracks] if hasattr(item, "src")}
+    media = {s.src: Media(DEMO / s.src, 16) for s in tl.scenes if hasattr(s, "src")}
+    media |= {sound_of(a.src): Media(DEMO / a.src, 16) for a in tl.audio_tracks}
     assert compile_render(tl, media, "out.mp4", captions=bool(tl.subtitles))[-1] == "out.mp4"
 
 

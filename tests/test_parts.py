@@ -240,9 +240,9 @@ def test_the_time_limit_counts_for_the_whole_render(tmp_path, monkeypatch):
     async def emit(event):
         pass
 
-    tl = timeline([color(f"s{i}", 1) for i in range(4)])
+    tl = timeline([color(f"s{i}", 3) for i in range(4)])
     with pytest.raises(FFmpegError, match="wall clock"):
-        asyncio.run(render_timeline(tl, tmp_path, tmp_path, emit, timeout_s=6, part_seconds=1))
+        asyncio.run(render_timeline(tl, tmp_path, tmp_path, emit, timeout_s=6, part_seconds=3))
     assert not ffmpeg_running("testsrc2=s=326x242")
 
 

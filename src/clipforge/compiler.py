@@ -30,8 +30,13 @@ class Media:
     duration: float | None = None  # seconds; None when the file does not say
 
 
-# src -> Media, or None for a missing file of an optional audio track
-MediaMap = dict[str, Media | None]
+def sound_of(src: str) -> tuple[str, str]:
+    """The key of a file that is used as an audio track. A scene can use the same file, for its pictures."""
+    return "sound", src
+
+
+# src of a scene -> Media; sound_of(src) of an audio track -> Media, or None for a missing file of an optional track
+MediaMap = dict[str | tuple[str, str], Media | None]
 
 
 def num(x: float) -> str:
@@ -291,7 +296,7 @@ def _audio(tl: Timeline, media: MediaMap, n_inputs: int) -> tuple[list[str], lis
 
     inputs, chains = [], []
     for i, a in enumerate(tl.audio_tracks):
-        m = media[a.src]
+        m = media[sound_of(a.src)]
         if m is None:
             chain = [f"anullsrc=r=48000:cl=stereo,atrim=end={T}"]
         else:
@@ -343,7 +348,11 @@ def loudnorm(tl: Timeline, measured: dict[str, str] | None = None) -> str:
     goal = tl.export_preset.loudness
     out = f"loudnorm=I={num(goal.integrated_lufs)}:TP={num(goal.true_peak_dbtp)}:LRA={num(goal.lra)}"
     if measured:
-        m = {k: num(float(measured[k])) for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")}
+        m = {k: float(measured[k]) for k in ("input_i", "input_tp", "input_lra", "input_thresh", "target_offset")}
+        if (above := m["input_i"]) > 0:  # loudnorm takes no measured loudness above 0 LUFS, so lower the mix first
+            out = f"volume=-{num(above)}dB,{out}"
+            m |= {k: m[k] - above for k in ("input_i", "input_tp", "input_thresh")}
+        m = {k: num(v) for k, v in m.items()}
         out += (f":measured_I={m['input_i']}:measured_TP={m['input_tp']}:measured_LRA={m['input_lra']}"
                 f":measured_thresh={m['input_thresh']}:offset={m['target_offset']}:linear=true")
     return out
